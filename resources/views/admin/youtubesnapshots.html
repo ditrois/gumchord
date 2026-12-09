@@ -1,0 +1,22 @@
+{{template "admin.layout" .}}
+{{define "admin-content"}}
+<a class="back-link" href="/admin/songs/{{.Song.ID}}/edit">← Editor lagu</a>
+<div class="admin-page-heading"><div><div class="eyebrow">DATA YOUTUBE</div><h1>{{.Song.Title}}</h1><p>{{.Song.ArtistName}} · Catat angka pada video sumber, bukan views halaman GumChord.</p></div></div>
+{{if .Song.YouTubeURL}}
+<p><a class="field-link" href="{{.Song.YouTubeURL}}" target="_blank" rel="noopener noreferrer">Buka video sumber ↗</a></p>
+<form class="admin-form" method="post" action="/admin/songs/{{.Song.ID}}/youtube-snapshots">{{csrfField}}
+<input type="hidden" name="youtube_url" value="{{.Song.YouTubeURL}}">
+<label for="views_display">Views YouTube</label><input id="views_display" name="views_display" maxlength="32" value="{{old "views_display" ""}}" placeholder="34,556 atau 1.3M" required>
+<p class="hint">Angka dengan K/M/B ditandai sebagai perkiraan. Gunakan panel deskripsi video untuk angka lengkap.</p>
+<label for="captured_on">Tanggal pencatatan (WITA)</label><input type="date" id="captured_on" name="captured_on" value="{{old "captured_on" .Today}}" required>
+<label for="published_on">Tanggal unggah video</label><input type="date" id="published_on" name="published_on" value="{{old "published_on" ""}}">
+<p class="hint">Isi hanya tanggal lengkap yang terlihat pada video. Ini tanggal unggah video, bukan tanggal rilis lagu.</p>
+<label for="published_age">Umur yang ditampilkan YouTube (opsional)</label><input id="published_age" name="published_age" maxlength="80" value="{{old "published_age" ""}}" placeholder="7y ago">
+<button class="button dark-button" type="submit">Catat data YouTube</button>
+</form>
+{{else}}<p>Isi link YouTube di editor dahulu.</p>{{end}}
+<h2>Riwayat pencatatan</h2><p class="hint">100 catatan terbaru. Umur dihitung dalam hari kalender dari tanggal unggah sampai tanggal pencatatan. Tanggal yang belum diketahui tetap kosong.</p>
+<div class="table-scroll"><table class="admin-table"><thead><tr><th>Dicatat</th><th>Views</th><th>Diunggah</th><th>Umur saat dicatat</th><th>Video</th></tr></thead><tbody>
+{{range .Snapshots}}<tr><td>{{.CapturedOn}}</td><td>{{if .Approximate}}≈ {{end}}{{.ViewsDisplay}}</td><td>{{if .PublishedOn}}{{.PublishedOn}}{{else}}Belum diketahui{{end}}</td><td>{{if ne .AgeDays ""}}{{.AgeDays}} hari{{else if .PublishedAge}}≈ {{.PublishedAge}}{{else}}Belum diketahui{{end}}</td><td><a href="{{.YouTubeURL}}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>{{if ne .YouTubeURL $.Song.YouTubeURL}} <span class="hint">Video sebelumnya</span>{{end}}</td></tr>{{else}}<tr><td colspan="5">Belum ada data. Catat hasil pemeriksaan video di atas.</td></tr>{{end}}
+</tbody></table></div>
+{{end}}

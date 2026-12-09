@@ -1,0 +1,9 @@
+<div class="song-info"><h3>Catatan lagu</h3><dl>
+<div><dt>Kunci bagan awal</dt><dd>{{.Song.MusicalKey}}</dd></div>
+<div><dt>Level</dt><dd>{{.Song.Difficulty}}</dd></div>
+{{if .Song.ReleaseYear}}<div><dt>Tahun rilis</dt><dd>{{.Song.ReleaseYear}}</dd></div>{{end}}
+{{if .Song.BPM}}<div><dt>Tempo</dt><dd>{{.Song.BPM}} BPM</dd></div>{{end}}
+{{if .Song.Capo}}<div><dt>Capo</dt><dd>Fret {{.Song.Capo}}</dd></div>
+{{if .CapoKey}}<div><dt>Nada bunyi awal (stem standar)</dt><dd>{{.CapoKey}}</dd></div>{{end}}{{end}}
+</dl><p>Kunci bagan awal menunjukkan bentuk akor sebelum transpose.{{if and .Song.Capo .CapoKey}} Nada bunyi awal dihitung dengan capo penuh pada stem standar E–A–D–G–B–E, bukan verifikasi nada rekaman.{{end}}{{if .Song.PlayingNotes}} <a href="#catatan-bermain">Lihat catatan versi dan status pemeriksaan</a>.{{else}} Label ini tidak menyatakan nada rekaman telah diverifikasi.{{end}}</p>
+<p>{{.Song.RightsNote}}</p><a class="correction-link" href="/kontak?lagu={{.Song.Slug}}">Laporkan koreksi atau hak cipta ↗</a></div>

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {transposeChord} from '../../public/assets/chords.mjs';
+
+test('reader transpose changes practice shapes and reset restores the saved chart without applying capo twice',async t=>{
+ const control=(dataset={})=>Object.assign(new EventTarget(),{dataset,textContent:''});
+ const down=control({transpose:'-1'}),up=control({transpose:'1'}),reset=control();
+ const key=control({original:'C'});key.textContent='C';
+ const chords=['C','G/B','Am'].map(original=>Object.assign(control({original}),{textContent:original}));
+ const document=new EventTarget();
+ document.documentElement={dataset:{}};
+ document.body={classList:{contains:()=>false}};
+ document.querySelector=selector=>({'#key-output':key,'#reset-transpose':reset}[selector]??null);
+ document.querySelectorAll=selector=>selector==='[data-transpose]'?[down,up]:selector==='.chord[data-original]'?chords:[];
+ const globals={document,window:new EventTarget(),localStorage:{getItem:()=>null}};
+ const old=new Map(Object.keys(globals).map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
+ for(const [name,value] of Object.entries(globals))Object.defineProperty(globalThis,name,{configurable:true,writable:true,value});
+ t.after(()=>{for(const [name,value] of old){if(value)Object.defineProperty(globalThis,name,value);else delete globalThis[name];}});
+ await import('../../public/assets/site.mjs?chart-key-test');
+ const click=button=>button.dispatchEvent(new Event('click'));
+ click(up);click(up);
+ assert.equal(key.textContent,'D');
+ assert.deepEqual(chords.map(c=>c.textContent),['D','A/C#','Bm']);
+ assert.equal(transposeChord(key.textContent,5),'G','capo 5 applied once to the selected D shapes sounds G');
+ click(down);click(down);click(down);
+ assert.equal(key.textContent,'B');
+ assert.deepEqual(chords.map(c=>c.textContent),['B','F#/A#','G#m']);
+ click(reset);
+ assert.equal(key.textContent,'C','reset restores chart shapes, not the capo-adjusted sounding key');
+ assert.deepEqual(chords.map(c=>c.textContent),['C','G/B','Am']);
+ assert.deepEqual(chords.map(c=>c.dataset.original),['C','G/B','Am']);
+ assert.equal(transposeChord(key.textContent,5),'F');
+});

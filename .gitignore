@@ -1,0 +1,15 @@
+/app
+node_modules/
+.env
+/storage/*.sqlite*
+/storage/framework/*
+/storage/seo/
+!/storage/framework/.gitignore
+.DS_Store
+/coverage.out
+
+__pycache__/
+.dev.vars
+.wrangler/
+
+/ops/worker/worker-configuration.d.ts

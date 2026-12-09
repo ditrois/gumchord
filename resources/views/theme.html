@@ -1,0 +1,1 @@
+{{define "theme"}}<script>(()=>{let dark=matchMedia('(prefers-color-scheme: dark)').matches;try{const stored=JSON.parse(localStorage.getItem('gumchord:dark'));if(typeof stored==='boolean')dark=stored;}catch{}document.documentElement.dataset.theme=dark?'dark':'light';})();</script>{{end}}

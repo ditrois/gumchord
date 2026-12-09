@@ -1,0 +1,14 @@
+# GumChord public code
+
+Go 1.27+, Laravel Go v0.2.0, SQLite and server-rendered HTML.
+Read .agents/skills/writing-laravel-go-apps/SKILL.md before framework changes.
+Keep public catalogue routes session-free, drafts/private reports excluded,
+ChordPro escaped, SQL parameterized, and authentication/revision checks intact.
+Use synthetic or authorized original fixtures. Never commit credentials,
+databases, private reports, exports or third-party lyrics without permission.
+Run go test -race ./..., go vet ./..., npm test, offline SEO checker tests and
+the CGO-free build. Keep existing privacy, canonical and sitemap regressions.
+Do not create additional checkouts or worktrees; preserve local changes.
+Public CI must remain hosted, read-only and secret-free. Do not add deployment,
+operational schedules, production probes or issue writers. Private operations
+and production are outside this repository. Preserve existing copyright notices.

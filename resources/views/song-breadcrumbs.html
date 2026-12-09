@@ -1,0 +1,9 @@
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/chord">Chord</a><span>/</span>{{range $i,$artist := .Song.Artists}}{{if $i}}, {{end}}<a href="/artis/{{$artist.Slug}}">{{$artist.Name}}</a>{{end}}<span>/</span><span>{{.Song.Title}}</span></nav>
+{{if .Song.Artists}}<script type="application/ld+json">[
+{{range $i,$artist := .Song.Artists}}{{if $i}},{{end}}
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+{"@type":"ListItem","position":1,"name":"Chord","item":{{printf "%s/chord" $.SiteURL}}},
+{"@type":"ListItem","position":2,"name":{{$artist.Name}},"item":{{printf "%s/artis/%s" $.SiteURL $artist.Slug}}},
+{"@type":"ListItem","position":3,"name":{{$.Song.Title}},"item":{{$.Canonical}}}
+]}
+{{end}}]</script>{{end}}

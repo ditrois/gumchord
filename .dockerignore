@@ -1,0 +1,6 @@
+.env
+.git
+*.sqlite*
+storage
+node_modules
+app

@@ -1,0 +1,6 @@
+{{template "admin.layout" .}}{{define "admin-content"}}
+<h1>Tugas review chord</h1><p>Bahan mentah belum boleh langsung diterbitkan. Konversi ke ChordPro, cek urutan akor/lirik dan pratinjau, lengkapi cerita, latihan spesifik, kredit serta sumber, lalu tandai Ready.</p>
+<p>{{.Total}} lagu masih Draft setelah menerima bahan mentah. Selesaikan sampai Ready, bukan hanya pemeriksaan bagan.</p>
+{{range .Queue}}<p><a href="/admin/chord-review/{{.ID}}">{{.Title}} — {{.ArtistName}}</a> · <a href="/admin/songs/{{.ID}}/edit">Editor</a>{{if .Reviewed}} · Bagan sudah diperiksa; lengkapi editorial sampai Ready{{end}}</p>{{else}}<p>Tidak ada bahan mentah yang menunggu review.</p>{{end}}
+{{template "admin.pagination" .}}
+{{end}}

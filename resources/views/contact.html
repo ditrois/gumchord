@@ -1,0 +1,17 @@
+{{template "layout" .}}{{define "content"}}
+<section class="container section page-section contact-page">
+<div class="eyebrow">KONTAK &amp; KOREKSI</div><h1 class="page-title">{{if .Request}}Request chord{{else}}Bantu chord-nya makin pas.{{end}}</h1>
+<p class="contact-intro">{{if .Request}}Sebutkan artis, judul lagu, bahasa, serta tautan referensi untuk chord yang kamu cari.{{else}}Ada chord yang keliru, pertanyaan, atau masalah hak cipta?{{end}} Kirim pesan ke pengelola GumChord lewat formulir ini.</p>
+{{with session "report_status"}}<div class="contact-notice" role="status">{{.}}</div>{{end}}
+{{with errors}}<div class="contact-notice contact-errors" role="alert"><strong>Periksa kembali isianmu.</strong><ul>{{range .}}{{range .Messages}}<li>{{.}}</li>{{end}}{{end}}</ul></div>{{end}}
+<div class="contact-grid"><form action="/kontak" method="post" class="contact-form">{{csrfField}}
+<label for="category">Jenis pesan</label><select id="category" name="category" required><option value="request" {{if selected "category" "request" .DefaultCategory}}selected{{end}}>Request chord</option><option value="correction" {{if selected "category" "correction" .DefaultCategory}}selected{{end}}>Koreksi chord / lirik</option><option value="copyright" {{if selected "category" "copyright" .DefaultCategory}}selected{{end}}>Laporan hak cipta</option><option value="general" {{if selected "category" "general" .DefaultCategory}}selected{{end}}>Pertanyaan umum</option></select>
+<label for="name">Nama</label><input id="name" name="name" autocomplete="name" maxlength="120" value="{{old "name"}}" required>
+<label for="email">Email untuk dihubungi</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" value="{{old "email"}}" required>
+<label for="page_url">Alamat halaman GumChord <span>(opsional)</span></label><input id="page_url" name="page_url" type="url" maxlength="2048" placeholder="https://gumchord.com/chord/..." value="{{old "page_url" .PageURL}}" aria-describedby="page-help"><p class="contact-hint" id="page-help">Salin alamat halaman yang ingin kamu laporkan.</p>
+<label for="message">Pesan</label><textarea id="message" name="message" rows="8" minlength="20" maxlength="6000" required aria-describedby="message-help">{{old "message" .DefaultMessage}}</textarea><p class="contact-hint" id="message-help">20–6.000 karakter. Untuk koreksi, sebutkan bagian lagu, chord saat ini, usulanmu, dan referensinya bila ada.</p>
+<div class="contact-trap" aria-hidden="true"><label for="website">Biarkan kosong</label><input id="website" name="website" tabindex="-1" autocomplete="off" maxlength="200"></div>
+<p class="contact-hint">Nama, email, dan pesanmu hanya tersedia untuk pengelola dan digunakan untuk meninjau serta menanggapi laporan. Jangan kirim password atau data keuangan.</p>
+<button class="button dark-button" type="submit">Kirim pesan ↗</button>
+</form><aside class="contact-guide"><h2>Soal hak cipta</h2><p>Jika kamu pemegang hak atau perwakilannya, sertakan:</p><ul><li>Judul karya dan alamat halaman yang dipermasalahkan.</li><li>Hubunganmu dengan karya tersebut dan rujukan kepemilikan atau kuasa.</li><li>Bagian yang dipermasalahkan dan tindakan yang kamu minta, seperti koreksi kredit atau penghapusan.</li></ul><p>Setiap laporan akan ditinjau. Pengelola dapat meminta informasi tambahan melalui email sebelum mengambil tindakan.</p><h2>Pesan privat</h2><p>Pesan ini masuk ke kotak laporan pengelola.</p></aside></div>
+</section>{{end}}
