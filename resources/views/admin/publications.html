@@ -1,0 +1,16 @@
+{{template "admin.layout" .}}
+{{define "admin-content"}}
+<div class="admin-page-heading"><div><div class="eyebrow">PENERBITAN LAGU</div><h1>Jadwal terbit otomatis</h1></div></div>
+<p>Target acak 10–30 lagu Ready per hari WITA, disimpan sekali untuk hari itu. Setengah berasal dari pekerjaan manual/tanpa referensi dan setengah dari referensi chord; selisih maksimal satu untuk target ganjil. Views YouTube terbaru dari URL video yang sama diprioritaskan, bukan peringkat Spotify. Kekurangan bahan Ready pada salah satu kelompok mengurangi jumlah terbit. Terbit satu per satu pada waktu acak, berjarak minimal 10 menit. Draft, bahan mentah yang belum direview, dan bagan tanpa lirik dilewati.</p>
+<p>Pemeriksaan server terakhir: {{.Checked}}</p><p><strong>{{if .State.Enabled}}Aktif{{else}}Dijeda{{end}}</strong> · {{.Today}} · Terbit hari ini: {{.Count}} / maksimal 30</p>
+<p>{{if .Target}}Target tersimpan hari ini: {{.Target}}.{{else}}Target baru belum dibuat; riwayat lama tidak ditulis ulang.{{end}} Jumlah aktual dapat lebih kecil jika salah satu kelompok belum siap atau waktu hari ini tidak cukup.</p>
+{{if .State.LastError}}<div class="notice errors" role="alert">{{.State.LastError}}</div>{{end}}
+<form method="post" action="/admin/publications">{{csrfField}}{{if .State.Enabled}}<button class="button" name="enabled" value="0">Jeda penerbitan</button>{{else}}<button class="button dark-button" name="enabled" value="1">Aktifkan penerbitan Ready berikutnya</button>{{end}}</form>
+<p>Jeda menghentikan penerbitan berikutnya, tanpa menghapus riwayat. Jadwal yang tertinggal tidak diterbitkan sekaligus. Perubahan lagu sesudah dijadwalkan menunda pemilihannya hingga hari berikutnya.</p>
+<h2>Jadwal dan riwayat terbaru</h2>
+<div class="table-scroll"><table class="admin-table"><thead><tr><th scope="col">Lagu</th><th scope="col">Jadwal WITA</th><th scope="col">Status</th><th scope="col">Terbit</th><th scope="col">Pemeriksaan</th></tr></thead><tbody>
+{{range .History}}<tr><td>{{if .SongID}}<a href="/admin/songs/{{.SongID}}/edit">{{.Title}}</a>{{else}}{{.Title}} (dihapus){{end}}<br>{{.ArtistName}}{{if .ChartRank}}<br>Spotify Indonesia #{{.ChartRank}}{{end}}</td><td>{{.ScheduledDisplay}}</td><td><span class="status-badge {{if eq .Status "published"}}published{{else}}ready{{end}}">{{if eq .Status "pending"}}Menunggu{{else if eq .Status "published"}}Terbit{{else if eq .Status "skipped"}}Dilewati{{else}}Kedaluwarsa{{end}}</span>{{if .Reason}}<br>{{.Reason}}{{end}}</td><td>{{.PublishedDisplay}}</td><td>{{if .VerifiedAt}}Terverifikasi{{else if .VerificationError}}{{.VerificationError}}{{else if .PublishedAt}}Menunggu pemeriksaan publik (setelah 6 menit){{else}}—{{end}}</td></tr>{{else}}<tr><td colspan="5">Belum ada jadwal tersimpan. Setelah diaktifkan, server memilih lagu Ready yang memenuhi pemeriksaan.</td></tr>{{end}}
+</tbody></table></div>
+<h2>Ready yang belum memenuhi pemeriksaan otomatis</h2>
+{{range .Blocked}}<p><a href="/admin/songs/{{.SongID}}/edit">{{.Title}}</a> — {{.Reason}}</p>{{else}}<p>Tidak ada hambatan struktural yang ditemukan. Pemeriksaan otomatis tidak menggantikan review kelengkapan lirik dan aransemen sebelum menandai Ready.</p>{{end}}
+{{end}}

@@ -1,0 +1,13 @@
+<details class="editorial-fields" open>
+  <summary>Catatan riset / sumber chord (privat)</summary>
+  <p class="hint">Hanya untuk admin di Studio, termasuk setelah lagu terbit. Simpan maksimal 5 tautan, judul sumber, versi rekaman, dan tanggal penelusuran. Tulis setiap URL pada baris tersendiri. Catatan ini terpisah dari URL referensi chord dan panduan bermain publik.</p>
+  <label for="research-notes">Catatan riset</label>
+  <textarea id="research-notes" name="research_notes" rows="10" maxlength="20000" placeholder="Tanggal penelusuran dan catatan versi&#10;&#10;Nama situs — judul halaman&#10;https://…">{{old "research_notes" .Song.ResearchNotes}}</textarea>
+  {{if .Song.ResearchNotes}}
+  <section id="saved-research-notes" aria-label="Catatan riset tersimpan">
+    <h2>Riset tersimpan — privat</h2>
+    <p class="hint">Tautan di bawah berasal dari catatan yang terakhir disimpan.</p>
+    <div class="editorial-copy">{{range .ResearchReferences}}{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</div>
+  </section>
+  {{end}}
+</details>

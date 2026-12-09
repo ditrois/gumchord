@@ -1,0 +1,1 @@
+{{define "chart"}}{{if .}}<section class="chart-section section"><h2>Lagu trending minggu ini</h2><p>Top {{len .}}</p><ol role="list">{{range .}}<li><a href="{{.URL}}"><span class="chart-rank" aria-hidden="true">{{.Rank}}.</span><span>{{.Artist}} - {{.Title}}</span></a></li>{{end}}</ol></section>{{end}}{{end}}

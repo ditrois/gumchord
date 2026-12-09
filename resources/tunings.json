@@ -1,0 +1,5 @@
+[
+  {"id":"guitar","name":"Gitar standar","description":"Enam senar: 6 → 1, dari E rendah ke E tinggi.","strings":[{"number":6,"note":"E2","midi":40},{"number":5,"note":"A2","midi":45},{"number":4,"note":"D3","midi":50},{"number":3,"note":"G3","midi":55},{"number":2,"note":"B3","midi":59},{"number":1,"note":"E4","midi":64}]},
+  {"id":"guitalele","name":"Guitalele standar","description":"Enam senar: 6 → 1. Stem A–D–G–C–E–A, lebih tinggi dari gitar standar.","strings":[{"number":6,"note":"A2","midi":45},{"number":5,"note":"D3","midi":50},{"number":4,"note":"G3","midi":55},{"number":3,"note":"C4","midi":60},{"number":2,"note":"E4","midi":64},{"number":1,"note":"A4","midi":69}]},
+  {"id":"ukulele","name":"Ukulele standar (high G)","description":"Empat senar: 4 → 1. G4 lebih tinggi dari C4 dan E4. Bukan stem low-G atau baritone.","strings":[{"number":4,"note":"G4","midi":67},{"number":3,"note":"C4","midi":60},{"number":2,"note":"E4","midi":64},{"number":1,"note":"A4","midi":69}]}
+]

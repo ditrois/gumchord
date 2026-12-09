@@ -1,0 +1,9 @@
+{{template "admin.layout" .}}
+{{define "admin-content"}}
+<h1>Tugas buat chord</h1><p>Lagu Draft yang belum mempunyai chord dan URL referensi chord. Kerjakan lima lagu pada issue aktif, mulai dari views tertinggi. Simpan chord dan lirik mentah; jangan menandai Ready atau menerbitkan.</p>
+<p>{{.Total}} lagu sesuai antrean. <a href="/tugas-buat-chord">Lihat antrean tersisa</a></p>
+{{range .Queue}}<section class="backlog-intake"><h2>{{.Title}} — {{.ArtistName}}</h2><p>{{if ge .Views 0}}{{.Views}} views{{else}}Views belum dicatat{{end}} {{if .YouTubeURL}}· <a href="{{.YouTubeURL}}" target="_blank" rel="noopener noreferrer">Referensi YouTube ↗</a>{{end}}</p>
+{{if .RawID}}<p>Bahan mentah sudah diserahkan untuk review. Jangan kirim ulang.</p>{{else}}
+<form class="admin-form" method="post" action="/tugas-buat-chord/{{.ID}}" data-dirty-form>{{csrfField}}<input type="hidden" name="task_id" value="{{$.TaskID}}"><input type="hidden" name="revision" value="{{.Revision}}"><label for="raw-{{.ID}}">Chord dan lirik mentah</label><textarea id="raw-{{.ID}}" name="raw_chords" rows="12" maxlength="100000" required spellcheck="false"></textarea><p class="hint">Pertahankan spasi, urutan akor, lirik, dan label bagian. Isian privat; hasil ini belum dianggap bagan terverifikasi.</p><button class="button dark-button">Serahkan untuk review Jyo</button></form>{{end}}</section>{{else}}<p>Tidak ada lagu yang perlu dikerjakan pada antrean ini.</p>{{end}}
+{{template "admin.pagination" .}}
+{{end}}

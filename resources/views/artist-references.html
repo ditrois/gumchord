@@ -1,0 +1,1 @@
+{{if .Artist.SourceNotes}}<section class="editorial-section" id="referensi-artis"><h2>Referensi</h2><div class="editorial-copy">{{range .ArtistReferences}}{{if .URL}}<a href="{{.URL}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</div></section>{{end}}

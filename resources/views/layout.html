@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}}</title><meta name="description" content="{{.Description}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}"><meta property="og:url" content="{{.Canonical}}">{{end}}
+{{template "theme" .}}
+{{template "brand-icons" .}}{{template "brand-social" .}}<meta property="og:type" content="website"><meta property="og:title" content="{{.Title}}"><meta property="og:description" content="{{.Description}}">
+<link rel="stylesheet" href="/assets/site.css?v=20261208-tuner">
+<script type="module" src="/assets/site.mjs?v=20261208-song-lists"></script>
+{{if eq .Active "tuner"}}<script type="module" src="/assets/tuner.mjs?v=20261208-tuner"></script>{{end}}
+{{with analyticsID .Canonical}}<meta name="gumchord-ga4" content="{{.}}"><script type="module" src="/assets/analytics.mjs?v=20261208-auto-analytics"></script>{{end}}
+</head>
+<body class="public-page">
+<a class="skip-link" href="#main">Langsung ke konten</a>
+<header class="site-header"><div class="container header-inner">
+<a class="brand" href="/" aria-label="GumChord beranda">{{template "brand-logo" .}}</a>
+<nav class="nav" aria-label="Navigasi utama"><a href="/chord" {{if eq .Active "songs"}}aria-current="page"{{end}}>Jelajahi chord</a><a href="/artis" {{if eq .Active "artists"}}aria-current="page"{{end}}>Artis</a><a href="/tools/transpose" {{if eq .Active "tools"}}aria-current="page"{{end}}>Transpose</a><a href="/tools/tuner" {{if eq .Active "tuner"}}aria-current="page"{{end}}>Tuner</a></nav>
+<div class="header-actions"><a class="saved-link" href="/tersimpan" aria-label="Chord tersimpan">♡<span>Tersimpan</span></a><button class="theme-toggle" type="button" aria-label="Aktifkan mode gelap" aria-pressed="false">◐</button></div>
+</div></header>
+<main id="main">{{block "content" .}}{{end}}</main>
+<footer class="site-footer"><div class="container footer-inner"><div><a class="brand small" href="/" aria-label="GumChord beranda">{{template "brand-logo" .}}</a><p>Satu lagu lagi sebelum gitarnya disimpan.</p></div><div class="footer-links"><a href="/tentang">Tentang GumChord</a><a href="/request-chord">Request chord</a><a href="/kontak">Kontak &amp; koreksi</a><a href="/privasi">Privasi</a><a href="/admin">Studio admin</a><a href="/tools/transpose">Tool transpose</a><a href="/tools/tuner">Tuner instrumen</a><span>Dirancang untuk dimainkan.</span></div></div></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+</body></html>

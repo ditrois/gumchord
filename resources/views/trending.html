@@ -1,0 +1,12 @@
+{{template "layout" .}}
+{{define "content"}}
+<section class="container section page-section prose trending-page">
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Beranda</a><span>/</span><span>Lagu trending</span></nav>
+<div class="eyebrow">{{if .Trending.Rank}}#{{.Trending.Rank}} DI DAFTAR TREN MINGGU INI{{else}}PERNAH MASUK DAFTAR TREN{{end}}</div>
+<h1>{{.Trending.Artist}} — {{.Trending.Title}}</h1>
+<p>Chord untuk lagu ini belum tersedia di GumChord.</p>
+<p>Judul dan artis tercatat dari daftar tren. Bagan chord serta panduan bermain akan ditampilkan setelah tersedia.</p>
+<p class="trending-actions"><a class="button dark-button" href="/request-chord?trending={{.Trending.Slug}}">Request chord lagu ini ↗</a> <a class="button" href="/chord">Jelajahi chord lainnya</a></p>
+</section>
+<div class="container">{{template "chart" .Chart}}</div>
+{{end}}

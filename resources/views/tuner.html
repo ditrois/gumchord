@@ -1,0 +1,33 @@
+{{template "layout" .}}{{define "content"}}
+<section class="container section page-section tuner-page">
+<div class="eyebrow">TUNER INSTRUMEN · A4 = 440 HZ</div>
+<h1 class="page-title">Biar senarnya pas dulu.</h1>
+<p class="page-intro">Pilih instrumen dan senar, lalu dengarkan nada acuan atau gunakan mikrofon untuk mengecek nada.</p>
+<div id="instrument-tuner" class="tuner-panel" data-tuning="waiting">
+<label for="tuner-instrument">Instrumen</label>
+<select id="tuner-instrument" aria-describedby="tuner-description">{{range .TunerPresets}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+<p id="tuner-description">{{(index .TunerPresets 0).Description}}</p>
+<fieldset><legend>Pilih senar terbuka</legend><div id="tuner-strings" class="tuner-strings">{{range $i, $string := (index .TunerPresets 0).Strings}}<button type="button" data-string="{{.Number}}" aria-label="Senar {{.Number}}, {{.Note}}" aria-pressed="{{if eq $i 0}}true{{else}}false{{end}}">{{.Number}} · {{.Note}}</button>{{end}}</div></fieldset>
+<div class="tuner-display">
+<p>Target: <strong id="tuner-target">{{with index (index .TunerPresets 0).Strings 0}}Senar {{.Number}} · {{.Note}} · {{printf "%.1f" .Frequency}} Hz{{end}}</strong></p>
+<output id="tuner-reading" aria-label="Nada terdeteksi" aria-live="off">—</output>
+<label for="tuner-meter">Selisih dari target (cent)</label>
+<div class="tuner-gauge" aria-hidden="true"><span class="tuner-needle" id="tuner-needle" hidden></span></div>
+<meter class="sr-only" hidden id="tuner-meter" min="-50" max="50" low="-5" high="5" optimum="0" value="0">0</meter>
+<div class="tuner-scale" aria-hidden="true"><span>Rendah −50</span><span>Pas 0</span><span>Tinggi +50</span></div>
+<p id="tuner-status" role="status" aria-live="polite">Mikrofon tidak aktif. Pilih senar lalu mulai.</p>
+</div>
+<div id="tuner-controls" class="tuner-actions" hidden>
+<button class="button" id="tuner-tone" type="button">Dengarkan nada</button>
+<button class="button dark-button" id="tuner-mic" type="button" aria-pressed="false">Mulai mikrofon</button>
+<button class="button" id="tuner-stop" type="button" disabled>Hentikan audio</button>
+</div>
+<noscript><p>Aktifkan JavaScript untuk memainkan nada dan memakai deteksi mikrofon. Daftar nada di atas tetap bisa menjadi panduan.</p></noscript>
+<p class="hint">Mikrofon hanya aktif setelah kamu memulainya dan memberi izin. Audio diproses di perangkat, tanpa rekaman atau unggahan. <a href="/privasi">Kebijakan privasi</a>.</p>
+</div>
+<section class="prose tuner-guide"><h2>Cara memakai tuner</h2>
+<ol><li>Lepas capo. Pilih instrumen dan nomor senar, dari nomor terbesar ke 1. Ukulele di sini memakai high-G, bukan low-G atau baritone.</li><li>Tekan Dengarkan nada untuk membandingkan dengan telinga, atau Mulai mikrofon dan izinkan akses di browser. Gunakan volume speaker rendah atau headphone agar nada acuan tidak mengganggu.</li><li>Petik satu senar terbuka dan biarkan berbunyi. Jika terbaca rendah, naikkan sedikit; jika tinggi, turunkan sedikit. Indikator Pas berarti selisih maksimal ±5 cent.</li><li>Periksa nama nada dan angka oktaf. E2 dan E4 berbeda. Jika nadanya jauh dari target, cek senar yang dipilih sebelum memutar peg.</li><li>Tekan Hentikan setelah selesai. Audio juga berhenti saat halaman tidak aktif. Mulai lagi secara manual untuk melanjutkan.</li></ol>
+<p>Hasil dipengaruhi mikrofon, kebisingan, dan kekuatan petikan. Beberapa senar bersamaan atau nada yang cepat meredup bisa terbaca keliru. Tunggu pembacaan stabil; jangan mengencangkan senar hanya berdasarkan satu hasil.</p>
+<p>Sudah pas? <a href="/chord">Cari chord untuk latihan</a> atau <a href="/tools/transpose">ubah nada chord</a>.</p></section>
+<script id="tuner-presets" type="application/json">{{.TunerPresets}}</script>
+</section>{{end}}

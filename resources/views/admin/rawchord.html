@@ -1,0 +1,7 @@
+{{template "admin.layout" .}}{{define "admin-content"}}
+<h1>{{.Song.Title}} — bahan mentah</h1><p>Asal: {{.Raw.Origin}} · {{if .Raw.SourceURL}}<a href="{{.Raw.SourceURL}}" target="_blank" rel="noopener noreferrer">Buka sumber kerja ↗</a>{{end}}</p>
+<label for="raw-chord">Chord dan lirik mentah (arsip privat, tidak diedit)</label><textarea id="raw-chord" rows="24" readonly spellcheck="false" style="width:100%">{{.Raw.Body}}</textarea>
+<p><a href="/admin/songs/{{.Song.ID}}/edit" target="_blank" rel="noopener">Buka editor dan pratinjau ↗</a></p>
+{{if .Raw.Reviewed}}<p>Bahan mentah ini sudah direview.</p>{{else}}<p>Simpan hasil konversi sebagai Draft dahulu. Setelah perbandingan akor/lirik dan sumber selesai, catat review versi ini. Pemeriksaan tidak mengisi nama reviewer manusia secara otomatis.</p>
+<form method="post" action="/admin/chord-review/{{.Song.ID}}">{{csrfField}}<input type="hidden" name="raw_id" value="{{.Raw.ID}}"><input type="hidden" name="revision" value="{{.Song.Revision}}"><button class="button dark-button">Catat review bahan mentah ini</button></form>{{end}}
+<p><a href="/admin/chord-review">Kembali ke antrean review</a></p>{{end}}

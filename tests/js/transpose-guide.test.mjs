@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {transposeChord,transposeText} from '../../public/assets/chords.mjs';
+
+test('the guide examples agree with the real transpose engine and capo arithmetic',async()=>{
+ const guide=await readFile(new URL('../../resources/views/transpose-guide.html',import.meta.url),'utf8');
+ const examples=[...guide.matchAll(/<code>([^<]+)<\/code> dinaikkan (\d+) semiton menjadi <samp>([^<]+)<\/samp>/g)];
+ assert.equal(examples.length,2,'keep both worked examples testable against the engine');
+ for(const [,input,steps,output] of examples)assert.equal(transposeText(input,Number(steps)),output);
+ assert.equal(transposeText('E G#m A B F#m C#m',-4),'C Em F G Dm Am');
+ assert.equal(transposeText('F Gm C Bb Am',-5),'C Dm G F Em');
+ assert.equal(transposeChord('C',4),'E');
+ assert.equal(transposeChord('C',5),'F');
+});
+
+test('the actual tool controls preserve lyrics, handle both directions and reset without changing input',async t=>{
+ const ids=['transpose-input','transpose-result','tool-offset','tool-up','tool-down','tool-reset'];
+ const controls=Object.fromEntries(ids.map(id=>[id,Object.assign(new EventTarget(),{value:'',textContent:''})]));
+ const document=new EventTarget();
+ document.documentElement={dataset:{}};
+ document.body={classList:{contains:()=>false}};
+ document.querySelector=selector=>controls[selector.slice(1)]??null;
+ document.querySelectorAll=()=>[];
+ const globals={document,window:new EventTarget(),localStorage:{getItem:()=>null}};
+ const old=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+ for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
+ t.after(()=>{for(const [key,value] of old){if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];}});
+ const input='C G Am F\nC/G\n[C]Langkah [Am]kecil\nLirik tetap C dan G <b>aman</b>';
+ controls['transpose-input'].value=input;
+ await import('../../public/assets/site.mjs?transpose-guide-test');
+ const click=id=>controls[id].dispatchEvent(new Event('click'));
+ assert.equal(controls['transpose-result'].textContent,input);
+ click('tool-up');click('tool-up');
+ assert.equal(controls['tool-offset'].textContent,'+2');
+ assert.equal(controls['transpose-result'].textContent,'D A Bm G\nD/A\n[D]Langkah [Bm]kecil\nLirik tetap C dan G <b>aman</b>');
+ click('tool-down');
+ assert.equal(controls['tool-offset'].textContent,'+1');
+ click('tool-reset');
+ assert.equal(controls['tool-offset'].textContent,'0');
+ assert.equal(controls['transpose-result'].textContent,input);
+ for(let i=0;i<4;i++)click('tool-down');
+ controls['transpose-input'].value='E G#m A B F#m C#m';
+ controls['transpose-input'].dispatchEvent(new Event('input'));
+ assert.equal(controls['tool-offset'].textContent,'-4');
+ assert.equal(controls['transpose-result'].textContent,'C Em F G Dm Am');
+ assert.equal(controls['transpose-input'].value,'E G#m A B F#m C#m');
+ click('tool-reset');
+ assert.equal(controls['transpose-result'].textContent,'E G#m A B F#m C#m');
+});

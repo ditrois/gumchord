@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="csrf-token" content="{{csrfToken}}"><title>{{.Title}}</title>{{template "brand-icons" .}}<link rel="stylesheet" href="/assets/site.css?v=20261208-trending"><link rel="stylesheet" href="/assets/admin.css?v=20261208-chord-workflow"><script type="module" src="/assets/site.mjs?v=20261208-autoscroll"></script><script type="module" src="/assets/admin.mjs?v=20261207"></script></head>
+<body class="admin-body"><a class="skip-link" href="#main">Langsung ke konten</a>
+<header class="admin-header"><div class="container admin-header-inner"><a class="brand" href="/admin" aria-label="GumChord Studio">{{template "brand-logo" .}}<span class="admin-badge">STUDIO</span></a>
+<nav aria-label="Navigasi admin">
+{{with user}}
+{{if .IsAdmin}}<a href="/admin/publications" {{if eq $.Active "publications"}}aria-current="page"{{end}}>Jadwal terbit</a><a href="/admin/backlog" {{if eq $.Active "backlog"}}aria-current="page"{{end}}>Antrean lagu</a><a href="/admin/chord-review" {{if eq $.Active "chordreviews"}}aria-current="page"{{end}}>Review chord</a><a href="/admin/songs" {{if eq $.Active "songs"}}aria-current="page"{{end}}>Lagu</a><a href="/admin/artists" {{if eq $.Active "artists"}}aria-current="page"{{end}}>Artis</a><a href="/admin/reports" {{if eq $.Active "reports"}}aria-current="page"{{end}}>Laporan</a>{{end}}
+{{if or .IsAdmin .CanSubmitChords}}<a href="/tugas-buat-chord" {{if eq $.Active "chordtasks"}}aria-current="page"{{end}}>Tugas buat chord</a>{{end}}
+{{end}}
+<a href="/" target="_blank" rel="noopener">Lihat website ↗</a></nav>
+<div class="admin-account"><button class="theme-toggle" type="button" aria-label="Aktifkan mode gelap" aria-pressed="false">◐</button>{{with user}}<span>{{.Name}}</span><form action="/admin/logout" method="post">{{csrfField}}<button class="button" type="submit">Keluar</button></form>{{end}}</div></div></header>
+<main class="container admin-main" id="main">{{with session "status"}}<div class="notice success" role="status">{{.}}</div>{{end}}{{with errors}}<div class="notice errors" role="alert"><strong>Periksa kembali isianmu.</strong><ul>{{range .}}{{range .Messages}}<li>{{.}}</li>{{end}}{{end}}</ul></div>{{end}}{{block "admin-content" .}}{{end}}</main>
+<footer class="container admin-footer"><a class="brand small" href="/admin" aria-label="GumChord Studio">{{template "brand-logo" .}}</a><span>Preview tidak menyimpan perubahan.</span></footer><div id="toast" role="status" aria-live="polite"></div></body></html>
