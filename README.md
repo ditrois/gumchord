@@ -35,7 +35,8 @@ go test -race ./...
 go vet ./...
 go build -o /tmp/gumchord-browser-fixture .
 npm test
-node --test .github/scripts/public-ci.test.mjs
+node --test .github/scripts/public-ci.test.mjs .github/scripts/repository-identity.test.mjs
+python3 -m unittest discover -s .github/scripts -p 'test_build_release.py' -v
 python3 -m unittest discover -s .github/scripts -p 'test_seo_checks.py' -v
 CGO_ENABLED=0 go build -trimpath -o /tmp/gumchord .
 ```
@@ -65,3 +66,8 @@ private manifests and original operational history are deliberately excluded.
 Use the private tracker for operational/user reports. Keep credentials, private
 catalogue exports, third-party lyrics and personal data out of public PRs.
 See docs/mobile-api.md for the read-only catalogue API.
+
+Offline cutover preparation and an intentionally non-executable deployment
+template are documented in [the preparation checklist](docs/repository-cutover-preparation.md).
+This does not enable deployment, move credentials, authorize a schema upgrade or
+change the private deployment source. All existing application tests remain.

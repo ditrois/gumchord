@@ -24,7 +24,9 @@ jobs:
         with:
           node-version: '24'
       - name: Validate public CI boundary
-        run: node --test .github/scripts/public-ci.test.mjs
+        run: node --test .github/scripts/public-ci.test.mjs .github/scripts/repository-identity.test.mjs
+      - name: Test offline release packaging with synthetic fixtures
+        run: python3 -m unittest discover -s .github/scripts -p 'test_build_release.py' -v
       - name: Check formatting
         run: test -z "$(gofmt -l actions bootstrap commands database handlers middleware models routes services support tests main.go resources/resources.go)"
       - name: Verify dependencies
