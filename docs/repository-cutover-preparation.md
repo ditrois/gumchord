@@ -1,5 +1,13 @@
 # Manual activation candidate — not cutover authorization
 
+> **Historical record.** The maintained public repository is
+> [ditrois/gumchord](https://github.com/ditrois/gumchord). It deploys through
+> the official automatic release workflow after protected-main CI. The private
+> issue tracker and operations documents are at
+> [ditrois/gumchord-private](https://github.com/ditrois/gumchord-private).
+> The manual release path is separately approved; this historical plan does not
+> authorize one.
+
 This draft proposes an owner-approved manual deployment path. It does not merge
 itself, dispatch a workflow, widen the status-only key, install receiver code, run
 migrations or activate production. Creating the PR is not execution authorization.
