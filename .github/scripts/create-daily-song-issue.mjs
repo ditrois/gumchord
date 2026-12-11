@@ -1,8 +1,10 @@
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {REPOSITORIES, verifiedRepository} from './repository-identity.mjs';
 
-export const REPOSITORY = 'ditrois/gumchord';
+export const REPOSITORY = 'ditrois/gumchord-private';
+const TRACKER = `repositories/${REPOSITORIES.issues.id}`;
 export const ASSIGNEE = 'nyomanjyotisa';
 export const MAX_SONGS = 50;
 const SITE = 'https://gumchord.com';
@@ -90,15 +92,17 @@ export function githubCLI(run = execFileSync) {
     encoding: 'utf8', input: input === undefined ? undefined : JSON.stringify(input),
     timeout: 45000, maxBuffer: 16 * 1024 * 1024,
   });
+  const requirePrivate = () => verifiedRepository('issues', JSON.parse(api([TRACKER])));
   return {
     listIssues() {
+      requirePrivate();
       const pages = JSON.parse(api([
-        `repos/${REPOSITORY}/issues?state=all&per_page=100`, '--paginate', '--slurp',
+        `${TRACKER}/issues?state=all&per_page=100`, '--paginate', '--slurp',
       ]));
       if (!Array.isArray(pages) || pages.some(page => !Array.isArray(page))) throw new Error('Invalid issue list');
       return pages.flat();
     },
-    checkAssignee() { api([`repos/${REPOSITORY}/assignees/${ASSIGNEE}`, '--silent']); },
+    checkAssignee() { requirePrivate(); api([`${TRACKER}/assignees/${ASSIGNEE}`, '--silent']); },
   };
 }
 
@@ -114,7 +118,7 @@ export async function generate({now = new Date(), github = githubCLI(), readCata
 }
 
 export async function main(env = process.env) {
-  if (env.GITHUB_REPOSITORY && env.GITHUB_REPOSITORY !== REPOSITORY) throw new Error('Unexpected repository');
+  if (env.GITHUB_REPOSITORY && ![REPOSITORY, 'ditrois/gumchord', 'ditrois/gumchord-code'].includes(env.GITHUB_REPOSITORY)) throw new Error('Unexpected repository');
   if (env.GITHUB_REF && env.GITHUB_REF !== 'refs/heads/main') throw new Error('Only main may create daily tasks');
   if (env.DRY_RUN && !['true', 'false'].includes(env.DRY_RUN)) throw new Error('Invalid DRY_RUN');
   if (env.DRY_RUN !== 'true') throw new Error('Retired creator: use the web chord-tasks:sync workflow; this script supports preview only');

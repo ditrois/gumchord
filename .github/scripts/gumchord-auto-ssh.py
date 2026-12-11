@@ -10,10 +10,12 @@ import time
 import urllib.request
 
 REPO = "ditrois/gumchord-code"
+CODE_NAMES = frozenset((REPO, "ditrois/gumchord"))
 REPO_ID = 1489463633
 OWNER_ID = 101233630
 ISSUER = "https://token.actions.githubusercontent.com"
 WORKFLOW = f"{REPO}/.github/workflows/auto-deploy.yml@refs/heads/main"
+WORKFLOW_SUFFIX = "/.github/workflows/auto-deploy.yml@refs/heads/main"
 ENVIRONMENT = "gumchord-auto-production"
 RECEIVER = "/usr/local/libexec/gumchord-deploy.py"
 SWITCH = "/etc/gumchord-auto-deploy-enabled"
@@ -77,19 +79,21 @@ def decode_identity(token):
 
 def validate_claims(claims, mode, commit, digest, ci, now):
     require(isinstance(claims, dict), "invalid JWT claims")
+    repository = claims.get("repository")
+    require(isinstance(repository, str) and repository in CODE_NAMES, "untrusted workflow identity:repository")
     expected = {
         "iss": ISSUER, "aud": f"urn:ditrois:gumchord:auto:v1:{mode}:{commit}:{digest}:{ci}",
-        "repository": REPO, "repository_id": str(REPO_ID), "repository_owner": "ditrois",
+        "repository": repository, "repository_id": str(REPO_ID), "repository_owner": "ditrois",
         "repository_owner_id": str(OWNER_ID), "repository_visibility": "public", "event_name": "workflow_run",
-        "ref": "refs/heads/main", "workflow_ref": WORKFLOW, "workflow_sha": commit, "sha": commit,
+        "ref": "refs/heads/main", "workflow_ref": repository + WORKFLOW_SUFFIX, "workflow_sha": commit, "sha": commit,
         "environment": ENVIRONMENT, "runner_environment": "github-hosted", "run_attempt": "1",
     }
     # Return only names of mismatched fields, never JWT values.
     mismatches = [key for key in expected if claims.get(key) != expected[key]]
     require(not mismatches, "untrusted workflow identity:" + ",".join(mismatches))
     require(claims.get("sub") in (
-        f"repo:{REPO}:environment:{ENVIRONMENT}",
-        f"repo:ditrois@{OWNER_ID}/gumchord-code@{REPO_ID}:environment:{ENVIRONMENT}",
+        f"repo:{repository}:environment:{ENVIRONMENT}",
+        f"repo:ditrois@{OWNER_ID}/{repository.split('/')[1]}@{REPO_ID}:environment:{ENVIRONMENT}",
     ), "untrusted workflow subject")
     require(re.fullmatch(r"[1-9][0-9]{0,19}", str(claims.get("run_id", ""))) is not None, "invalid release run")
     iat, nbf, exp = (claims.get(key) for key in ("iat", "nbf", "exp"))
@@ -99,15 +103,21 @@ def validate_claims(claims, mode, commit, digest, ci, now):
             "expired or invalid workflow identity")
 
 
-def validate_main_ci(commit, ci, read=read_json):
-    root = f"https://api.github.com/repos/{REPO}"
+def validate_main_ci(commit, ci, repository, read=read_json):
+    require(isinstance(repository, str) and repository in CODE_NAMES, "untrusted workflow identity:repository")
+    identity = read(f"https://api.github.com/repositories/{REPO_ID}")
+    require(identity.get("id") == REPO_ID and identity.get("full_name") == repository
+            and identity.get("name") == repository.split("/")[1] and identity.get("private") is False
+            and identity.get("archived") is False and identity.get("owner", {}).get("id") == OWNER_ID
+            and identity.get("owner", {}).get("login") == "ditrois", "untrusted workflow identity:repository")
+    root = f"https://api.github.com/repos/{repository}"
     initial = read(f"{root}/actions/runs/{ci}")
     def check_run(run):
         expected = {"id": int(ci), "workflow_id": 446513658, "path": ".github/workflows/ci.yml",
                     "event": "push", "head_branch": "main", "head_sha": commit, "status": "completed",
                     "conclusion": "success"}
         require(all(run.get(key) == value for key, value in expected.items()) and
-                all(run.get(key, {}).get("id") == REPO_ID and run[key].get("full_name") == REPO and
+                all(run.get(key, {}).get("id") == REPO_ID and run[key].get("full_name") == repository and
                     run[key].get("private") is False for key in ("repository", "head_repository")), "wrong or unsuccessful CI")
         attempt = run.get("run_attempt")
         require(type(attempt) is int and attempt > 0, "invalid CI attempt")
@@ -164,7 +174,7 @@ def main(command):
         require(enabled(), "automatic deployment disabled")
     claims = decode_identity(framed_token())
     validate_claims(claims, mode, commit, digest, ci, time.time())
-    validate_main_ci(commit, ci)
+    validate_main_ci(commit, ci, claims["repository"])
     validate_claims(claims, mode, commit, digest, ci, time.time())
     if mode == "check":
         print(json.dumps({"commit": commit, "status": "auto_identity_verified", "uploaded": False}))

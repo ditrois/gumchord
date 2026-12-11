@@ -56,18 +56,15 @@ methods). No unsupported source-analysis success is claimed.
 
 ## Deployment boundary
 
-This public repository is not connected to production. The private repository's
-existing protected tests and deployment remain unchanged; PR #91 is not part of
-this publication. Public merges do not deploy, mirror code, synchronize issues,
-or activate schedules. A future production-source switch requires separate
-authorization. Operations scripts, worker configuration, SSH host information,
-private manifests and original operational history are deliberately excluded.
+This is the sole production code source. The automatic release workflow checks
+the complete successful CI run for the current protected main commit. OVH
+verifies the public repository ID, signed workflow identity, and package hash.
+The separate manual release path still requires approval.
 
-Use the private tracker for operational/user reports. Keep credentials, private
-catalogue exports, third-party lyrics and personal data out of public PRs.
-See docs/mobile-api.md for the read-only catalogue API.
+Use the [private tracker and internal docs](https://github.com/ditrois/gumchord-private)
+for operational and user reports. Keep credentials, private catalogue exports,
+third-party lyrics, and personal data out of public PRs.
 
-Offline cutover preparation and an intentionally non-executable deployment
-template are documented in [the preparation checklist](docs/repository-cutover-preparation.md).
-This does not enable deployment, move credentials, authorize a schema upgrade or
-change the private deployment source. All existing application tests remain.
+See [the mobile API](docs/mobile-api.md) for the read-only catalogue API.
+[The preparation checklist](docs/repository-cutover-preparation.md) documents
+the original manual cutover; it is not the live deployment runbook.

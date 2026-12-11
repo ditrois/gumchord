@@ -66,7 +66,7 @@ class ServerTest(unittest.TestCase):
                 patch.object(gate, "framed_token"), patch.object(gate, "decode_identity", return_value=approved), \
                 patch.object(gate, "validate_main_ci") as verify, patch.object(gate.time, "time", return_value=NOW):
             gate.main(f"auto-deploy {COMMIT} {DIGEST} {CI}")
-            verify.assert_called_once_with(COMMIT, CI)
+            verify.assert_called_once_with(COMMIT, CI, gate.REPO)
             execute.assert_called_once_with(f"deploy {COMMIT} {DIGEST}")
 
     def test_frame_does_not_consume_archive(self):
@@ -82,20 +82,34 @@ class ServerTest(unittest.TestCase):
             os.close(write_fd)
 
     def test_independent_ci_refuses_wrong_jobs_stale_main_and_foreign_run(self):
-        repo = {"id":gate.REPO_ID, "full_name":gate.REPO, "private":False}
+        repo = {"id":gate.REPO_ID, "full_name":gate.REPO, "private":False,
+                "name":"gumchord-code", "archived":False, "owner":{"id":gate.OWNER_ID, "login":"ditrois"}}
         run = {"id":int(CI), "workflow_id":client.release.CI_WORKFLOW_ID, "path":".github/workflows/ci.yml",
                "event":"push", "head_branch":"main", "head_sha":COMMIT, "status":"completed", "conclusion":"success",
                "repository":repo, "head_repository":repo, "run_attempt":1}
         job = {"name":"Application tests and build", "run_id":int(CI), "run_attempt":1, "head_sha":COMMIT,
                "status":"completed", "conclusion":"success"}
-        def check(ci_run=run, jobs=[job], total=1, latest=COMMIT):
-            responses = iter((ci_run, {"jobs":jobs, "total_count":total}, ci_run, {"object":{"sha":latest}}))
-            return gate.validate_main_ci(COMMIT, CI, lambda _: next(responses))
+        def check(ci_run=run, jobs=[job], total=1, latest=COMMIT, identity=repo, name=gate.REPO):
+            responses = iter((identity, ci_run, {"jobs":jobs, "total_count":total}, ci_run, {"object":{"sha":latest}}))
+            return gate.validate_main_ci(COMMIT, CI, name, lambda _: next(responses))
         check()
+        renamed = dict(repo, name="gumchord", full_name="ditrois/gumchord")
+        check(dict(run, repository=renamed, head_repository=renamed), identity=renamed, name="ditrois/gumchord")
         for kwargs in ({"ci_run":dict(run, event="pull_request")}, {"jobs":[dict(job, conclusion="skipped")]},
-                       {"total":2}, {"latest":"c" * 40}):
+                       {"total":2}, {"latest":"c" * 40}, {"identity":dict(repo, id=1485844407)},
+                       {"identity":renamed}, {"identity":dict(repo, private=True)}):
             with self.subTest(kwargs=kwargs), self.assertRaises(gate.Denied):
                 check(**kwargs)
+
+    def test_renamed_signed_identity_still_requires_exact_workflow_and_public_id(self):
+        name = "ditrois/gumchord"
+        new = dict(CLAIMS, repository=name, workflow_ref=name + gate.WORKFLOW_SUFFIX,
+                   sub=f"repo:ditrois@{gate.OWNER_ID}/gumchord@{gate.REPO_ID}:environment:{gate.ENVIRONMENT}")
+        gate.validate_claims(new, "check", COMMIT, DIGEST, CI, NOW)
+        for changes in ({"repository_id":"1485844407"}, {"repository":"ditrois/gumchord-private"},
+                        {"workflow_ref":gate.WORKFLOW}, {"repository_visibility":"private"}):
+            with self.assertRaises(gate.Denied):
+                gate.validate_claims(dict(new, **changes), "check", COMMIT, DIGEST, CI, NOW)
 
     def test_rsa_signature_must_match_github_key(self):
         try:
@@ -139,6 +153,11 @@ class ClientTest(unittest.TestCase):
                "conclusion":"success","workflow_id":client.release.CI_WORKFLOW_ID,
                "head_repository":{"id":gate.REPO_ID},"run_attempt":2}
         self.assertEqual(client.validate_context(context, COMMIT, CI, {"workflow_run":run}), 2)
+        new = dict(context, GITHUB_REPOSITORY="ditrois/gumchord",
+                   GITHUB_WORKFLOW_REF="ditrois/gumchord" + gate.WORKFLOW_SUFFIX)
+        self.assertEqual(client.validate_context(new, COMMIT, CI, {"workflow_run":run}), 2)
+        with self.assertRaises(ValueError):
+            client.validate_context(dict(new, GITHUB_REPOSITORY_ID="1485844407"), COMMIT, CI, {"workflow_run":run})
         for key, value in (("head_sha", "9"*40), ("conclusion","failure"), ("event","pull_request"), ("workflow_id",777)):
             changed = copy.deepcopy(run)
             changed[key] = value
