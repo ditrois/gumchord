@@ -1,6 +1,6 @@
 name: Manual GumChord deployment with owner approval
 
-# Activation candidate only. Do not merge or dispatch without separate approval.
+# Build-only is the default. Operational dispatch requires separate approval.
 # No automatic trigger. A matching server-side package approval is required.
 on:
   workflow_dispatch:
@@ -9,6 +9,11 @@ on:
         description: Successful CI run for the exact current main commit
         type: string
         required: true
+      build_only:
+        description: Build a package for review only; never queue the upload job
+        type: boolean
+        required: true
+        default: true
       confirm_application_cutover:
         description: Explicitly approve this application's reviewed source cutover
         type: boolean
@@ -36,6 +41,7 @@ concurrency:
 env:
   CANDIDATE_SHA: ${{ github.sha }}
   CI_RUN_ID: ${{ inputs.ci_run_id }}
+  BUILD_ONLY: ${{ inputs.build_only }}
   CONFIRM_APPLICATION_CUTOVER: ${{ inputs.confirm_application_cutover }}
   CONFIRM_SCHEMA_UPGRADE: ${{ inputs.confirm_schema_upgrade }}
   CONFIRM_WRITER_COORDINATION: ${{ inputs.confirm_writer_coordination }}
@@ -43,7 +49,7 @@ env:
 jobs:
   package:
     name: Build one GumChord package for checksum review
-    if: ${{ github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.actor_id == '73281575' && github.actor == 'nyomanjyotisa' && inputs.confirm_application_cutover && inputs.confirm_schema_upgrade && inputs.confirm_writer_coordination }}
+    if: ${{ github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.actor_id == '73281575' && github.actor == 'nyomanjyotisa' && ((inputs.build_only == true && !inputs.confirm_application_cutover && !inputs.confirm_schema_upgrade && !inputs.confirm_writer_coordination) || (inputs.build_only == false && inputs.confirm_application_cutover && inputs.confirm_schema_upgrade && inputs.confirm_writer_coordination)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -96,16 +102,20 @@ jobs:
         run: |
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
           {
-            printf '## Approve this exact GumChord release package\n\n'
+            printf '## GumChord package for review\n\n'
             printf -- '- Commit: %s\n- Package SHA-256: %s\n- Run: %s (attempt %s)\n- Artifact ID: %s\n- [Download the package artifact](%s)\n\n' \
               "$CANDIDATE_SHA" "$PACKAGE_SHA256" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$ARTIFACT_ID" "$ARTIFACT_URL"
-            printf 'Review the commit and the checksum of the inner .tgz file. Record matching, time-limited approval on the receiver before approving the production environment. This build has no production credentials and cannot deploy.\n'
+            if [[ "$BUILD_ONLY" == true ]]; then
+              printf 'Review the commit and checksum of the inner .tgz file. This build-only run has no production credentials and does not queue an upload job. A future release requires a separately authorized run and checksum review.\n'
+            else
+              printf 'Review the commit and checksum of the inner .tgz file. Record matching, time-limited approval on the receiver before approving the production environment. This build has no production credentials and cannot deploy.\n'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Approve and upload the reviewed GumChord package
     needs: package
-    if: ${{ needs.package.result == 'success' && needs.package.outputs.build_run == github.run_id && needs.package.outputs.build_attempt == github.run_attempt }}
+    if: ${{ inputs.build_only == false && inputs.confirm_application_cutover && inputs.confirm_schema_upgrade && inputs.confirm_writer_coordination && needs.package.result == 'success' && needs.package.outputs.build_run == github.run_id && needs.package.outputs.build_attempt == github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
