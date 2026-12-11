@@ -1,15 +1,29 @@
-name: Inactive deployment preparation
+name: Manual GumChord deployment with owner approval
 
-# Inactive implementation, not activation approval. Three independent locks:
-# literal-false job, first-step exit 1, release-control.py PREPARATION_ONLY=True.
-# No automatic trigger; no secrets/environment/receiver are installed by this PR.
+# Activation candidate only. Do not merge or dispatch without separate approval.
+# No automatic trigger. A matching server-side package approval is required.
 on:
   workflow_dispatch:
     inputs:
       ci_run_id:
-        description: Successful same-repository main-push CI run (unused while locked)
+        description: Successful CI run for the exact current main commit
         type: string
         required: true
+      confirm_application_cutover:
+        description: Explicitly approve this application's reviewed source cutover
+        type: boolean
+        required: true
+        default: false
+      confirm_schema_upgrade:
+        description: Approve the reviewed pending migrations through the existing receiver
+        type: boolean
+        required: true
+        default: false
+      confirm_writer_coordination:
+        description: Confirm receiver/publication writer coordination has been verified
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -19,20 +33,26 @@ concurrency:
   group: gumchord-production-release
   cancel-in-progress: false
 
+env:
+  CANDIDATE_SHA: ${{ github.sha }}
+  CI_RUN_ID: ${{ inputs.ci_run_id }}
+  CONFIRM_APPLICATION_CUTOVER: ${{ inputs.confirm_application_cutover }}
+  CONFIRM_SCHEMA_UPGRADE: ${{ inputs.confirm_schema_upgrade }}
+  CONFIRM_WRITER_COORDINATION: ${{ inputs.confirm_writer_coordination }}
+
 jobs:
-  locked:
-    name: Production deployment remains disabled
-    if: ${{ false && github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false }}
+  package:
+    name: Build one GumChord package for checksum review
+    if: ${{ github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.actor_id == '73281575' && github.actor == 'nyomanjyotisa' && inputs.confirm_application_cutover && inputs.confirm_schema_upgrade && inputs.confirm_writer_coordination }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment:
-      name: gumchord-production
-    env:
-      CANDIDATE_SHA: ${{ github.sha }}
-      CI_RUN_ID: ${{ inputs.ci_run_id }}
+    timeout-minutes: 15
+    outputs:
+      build_run: ${{ steps.build.outputs.build_run }}
+      build_attempt: ${{ steps.build.outputs.build_attempt }}
+      package_sha256: ${{ steps.build.outputs.package_sha256 }}
+      artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact_url: ${{ steps.artifact.outputs.artifact-url }}
     steps:
-      - name: Refuse deployment even if the job guard is removed
-        run: exit 1
       - name: Checkout exact workflow main commit without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,16 +68,74 @@ jobs:
           go-version: '1.27.5'
           cache: false
       - name: Build and package outside source without production credentials
+        id: build
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/gumchord-release" .
           python3 .github/scripts/build-release.py \
             --binary "$RUNNER_TEMP/gumchord-release" --public public \
             --migrations database/migrations/migrations.go \
             --commit "$CANDIDATE_SHA" --output "$RUNNER_TEMP/gumchord-release.tgz"
+          package_sha256=$(sha256sum "$RUNNER_TEMP/gumchord-release.tgz" | cut -d ' ' -f 1)
+          [[ "$package_sha256" =~ ^[a-f0-9]{64}$ ]]
+          printf 'package_sha256=%s\nbuild_run=%s\nbuild_attempt=%s\n' "$package_sha256" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Store exactly one immutable release package
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gumchord-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gumchord-release.tgz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: false
+      - name: Show the checksum for approval before production access
+        env:
+          PACKAGE_SHA256: ${{ steps.build.outputs.package_sha256 }}
+          ARTIFACT_ID: ${{ steps.artifact.outputs.artifact-id }}
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          {
+            printf '## Approve this exact GumChord release package\n\n'
+            printf -- '- Commit: %s\n- Package SHA-256: %s\n- Run: %s (attempt %s)\n- Artifact ID: %s\n- [Download the package artifact](%s)\n\n' \
+              "$CANDIDATE_SHA" "$PACKAGE_SHA256" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$ARTIFACT_ID" "$ARTIFACT_URL"
+            printf 'Review the commit and the checksum of the inner .tgz file. Record matching, time-limited approval on the receiver before approving the production environment. This build has no production credentials and cannot deploy.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Approve and upload the reviewed GumChord package
+    needs: package
+    if: ${{ needs.package.result == 'success' && needs.package.outputs.build_run == github.run_id && needs.package.outputs.build_attempt == github.run_attempt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: gumchord-production
+      url: ${{ needs.package.outputs.artifact_url }}
+    env:
+      PACKAGE_SHA256: ${{ needs.package.outputs.package_sha256 }}
+      ARTIFACT_ID: ${{ needs.package.outputs.artifact_id }}
+      BUILD_RUN_ID: ${{ needs.package.outputs.build_run }}
+      BUILD_RUN_ATTEMPT: ${{ needs.package.outputs.build_attempt }}
+    steps:
+      - name: Checkout exact workflow main commit without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reject missing or stale build outputs before download
+        run: python3 .github/scripts/release-control.py verify-transfer "$CANDIDATE_SHA" "$CI_RUN_ID"
+      - name: Download only the immutable artifact from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          path: ${{ runner.temp }}/gumchord-approved
+          digest-mismatch: error
+      - name: Verify the exact approved package bytes before SSH
+        run: python3 .github/scripts/release-control.py verify-package "$CANDIDATE_SHA" "$CI_RUN_ID" "$RUNNER_TEMP/gumchord-approved/gumchord-release.tgz"
       - name: Recheck exact CI and main then use existing scoped receiver once
         env:
           GH_TOKEN: ${{ github.token }}
           OVH_DEPLOY_HOST: ${{ vars.OVH_DEPLOY_HOST }}
           OVH_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_DEPLOY_KNOWN_HOSTS }}
           OVH_DEPLOY_SSH_KEY: ${{ secrets.OVH_DEPLOY_SSH_KEY }}
-        run: python3 .github/scripts/release-control.py deploy "$CANDIDATE_SHA" "$CI_RUN_ID" "$RUNNER_TEMP/gumchord-release.tgz"
+        run: python3 .github/scripts/release-control.py deploy "$CANDIDATE_SHA" "$CI_RUN_ID" "$RUNNER_TEMP/gumchord-approved/gumchord-release.tgz"

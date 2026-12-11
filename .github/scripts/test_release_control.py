@@ -1,7 +1,11 @@
 """Original synthetic fixtures only. No real token, host, API, SSH or application."""
 import copy
+import hashlib
+from contextlib import contextmanager, redirect_stdout
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -26,7 +30,12 @@ def fixture():
     jobs = {"total_count": 1, "jobs": [job]}
     context = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
                "GITHUB_REPOSITORY_ID": "1489463633", "GITHUB_REPOSITORY": "ditrois/gumchord-code",
+               "GITHUB_ACTOR_ID": "73281575", "GITHUB_ACTOR": "nyomanjyotisa", "GITHUB_TRIGGERING_ACTOR": "nyomanjyotisa",
+               "CONFIRM_APPLICATION_CUTOVER": "true", "CONFIRM_SCHEMA_UPGRADE": "true", "CONFIRM_WRITER_COORDINATION": "true",
                "GITHUB_SHA": COMMIT, "GITHUB_WORKFLOW_SHA": COMMIT,
+               "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "3",
+               "ARTIFACT_ID": "9", "BUILD_RUN_ID": "7", "BUILD_RUN_ATTEMPT": "3",
+               "PACKAGE_SHA256": "e" * 64,
                "GITHUB_WORKFLOW_REF": "ditrois/gumchord-code/.github/workflows/deployment-preparation.yml@refs/heads/main"}
     return repo, run, jobs, context
 
@@ -64,15 +73,14 @@ class FakeReceiver:
 
 
 def receipt(stage, ok=False, **changes):
-    return {"commit": COMMIT, "stage": stage, "ok": ok, **changes}
+    return {"commit": COMMIT, "stage": stage, "ok": ok, "receiver_guard": release.RECEIVER_GUARD, **changes}
 
 
 class ProvenanceTests(unittest.TestCase):
-    def test_cli_lock_refuses_before_context_credentials_or_any_subprocess(self):
-        self.assertIs(release.PREPARATION_ONLY, True)
+    def test_cli_refuses_missing_manual_authority_before_credentials_or_any_subprocess(self):
         with patch.object(release.subprocess, "run", side_effect=AssertionError("execution forbidden")), \
                 patch.object(release, "receiver_credentials", side_effect=AssertionError("credentials forbidden")):
-            with self.assertRaisesRegex(ValueError, "preparation is locked"):
+            with self.assertRaisesRegex(ValueError, "confirmations required"):
                 release.main(["deploy", COMMIT, "42", "/not-read"], {})
         result = subprocess.run([sys.executable, "-B", str(Path(release.__file__)), "select", COMMIT, "42"],
                                 env={}, capture_output=True, text=True, timeout=5)
@@ -93,7 +101,8 @@ class ProvenanceTests(unittest.TestCase):
 
     def test_untrusted_invocation_refused_before_api_reads(self):
         for change in [{"GITHUB_EVENT_NAME": "pull_request"}, {"GITHUB_EVENT_NAME": "workflow_run"},
-                       {"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_REPOSITORY_ID": "1485844407"}, {"GITHUB_SHA": OLD}]:
+                       {"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_REPOSITORY_ID": "1485844407"}, {"GITHUB_SHA": OLD},
+                       {"GITHUB_ACTOR_ID": "1"}, {"GITHUB_ACTOR": "other"}, {"GITHUB_TRIGGERING_ACTOR": "other"}]:
             repo, run, jobs, context = fixture()
             context.update(change)
             client = FakeGitHub(repo, run, jobs)
@@ -103,6 +112,16 @@ class ProvenanceTests(unittest.TestCase):
         for value in ["../42", "-1", "1;echo x", "0", "42\n", "9" * 21]:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 release.positive_id(value)
+
+    def test_each_explicit_cutover_schema_and_writer_confirmation_is_required(self):
+        for name in ["CONFIRM_APPLICATION_CUTOVER", "CONFIRM_SCHEMA_UPGRADE", "CONFIRM_WRITER_COORDINATION"]:
+            for value in [None, "", "false", True, "TRUE"]:
+                repo, run, jobs, context = fixture()
+                context[name] = value
+                client = FakeGitHub(repo, run, jobs)
+                with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                    release.select_candidate(client, COMMIT, "42", context)
+                self.assertEqual(client.calls, [])
 
     def test_metadata_and_workflow_source_drift_refused(self):
         for change in [{"id": 1485844407}, {"id": "1489463633"}, {"private": True}, {"archived": True},
@@ -182,7 +201,7 @@ class ProvenanceTests(unittest.TestCase):
         result = subprocess.CompletedProcess([], 0, stdout=b'{"safe":true}', stderr=b"")
         with patch.object(release.subprocess, "run", return_value=result) as mocked:
             self.assertEqual(release.GitHub().get("repositories/1489463633"), {"safe": True})
-        self.assertEqual(mocked.call_args.args[0][:4], ["gh", "api", "--method", "GET"])
+        self.assertEqual(mocked.call_args.args[0][:6], ["gh", "api", "--hostname", "github.com", "--method", "GET"])
         result.returncode, result.stderr = 1, b"do not print diagnostic payload"
         with patch.object(release.subprocess, "run", return_value=result), self.assertRaises(ValueError) as error:
             release.GitHub().get("repositories/1489463633")
@@ -195,9 +214,10 @@ class SubmissionTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.package = Path(self.temporary.name) / "release.tgz"
         self.package.write_bytes(b"synthetic package; fake receiver never executes it")
+        self.digest = hashlib.sha256(self.package.read_bytes()).hexdigest()
 
     def submit(self, receiver, recheck=lambda: None, **options):
-        return release.submit_release(COMMIT, self.package, receiver, recheck, sleep=lambda _: None, **options)
+        return release.submit_release(COMMIT, self.package, self.digest, receiver, recheck, sleep=lambda _: None, **options)
 
     def test_one_upload_only_after_two_fresh_checks_then_poll(self):
         receiver = FakeReceiver([receipt("unknown"), receipt("queued"), receipt("migrations"), receipt("active", True)])
@@ -207,13 +227,58 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual([call[0] for call in receiver.calls], ["status", "deploy", "status", "status"])
         self.assertEqual(result["action"], "receiver_completed")
         self.assertRegex(result["sha256"], r"^[a-f0-9]{64}$")
+        self.assertEqual(receiver.calls[1][2]["digest"], self.digest)
+        self.assertEqual(receiver.calls[1][2]["package"].read_bytes(), self.package.read_bytes())
+
+    def test_transfer_requires_id_run_attempt_and_checksum_before_download(self):
+        *_, context = fixture()
+        for change in [{"ARTIFACT_ID": ""}, {"ARTIFACT_ID": "9,10"}, {"ARTIFACT_ID": "0"},
+                       {"BUILD_RUN_ID": "10"}, {"BUILD_RUN_ATTEMPT": "2"},
+                       {"GITHUB_RUN_ID": None}, {"PACKAGE_SHA256": ""}, {"PACKAGE_SHA256": "F" * 64}]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                release.main(["verify-transfer", COMMIT, "42"], context | change)
+        with patch.object(release, "GitHub", side_effect=AssertionError("No API")), \
+                patch.object(release, "receiver_credentials", side_effect=AssertionError("No SSH")):
+            release.main(["verify-transfer", COMMIT, "42"], context)
+            release.main(["verify-package", COMMIT, "42", str(self.package)], context | {"PACKAGE_SHA256": self.digest})
+
+    def test_checksum_mismatch_stops_before_api_or_credentials(self):
+        *_, context = fixture()
+        with patch.object(release, "GitHub", side_effect=AssertionError("No API")), \
+                patch.object(release, "receiver_credentials", side_effect=AssertionError("No SSH")):
+            for mode in ("verify-package", "deploy"):
+                with self.assertRaisesRegex(ValueError, "reviewed checksum"):
+                    release.main([mode, COMMIT, "42", str(self.package)], context)
+
+    def test_modified_package_after_status_is_never_uploaded(self):
+        receiver = FakeReceiver([receipt("unknown")])
+        calls = []
+        def recheck():
+            calls.append(True)
+            if len(calls) == 2:
+                self.package.write_bytes(b"changed since approval")
+        with self.assertRaisesRegex(ValueError, "reviewed checksum"):
+            self.submit(receiver, recheck)
+        self.assertEqual([call[0] for call in receiver.calls], ["status"])
 
     def test_existing_receipt_never_replayed_or_claimed_current_live(self):
         receiver = FakeReceiver([receipt("active", True)])
-        result = self.submit(receiver)
-        self.assertEqual(result["action"], "already_recorded_no_replay")
-        self.assertFalse(result["current_live_release_verified"])
+        with self.assertRaisesRegex(ValueError, "already recorded"):
+            self.submit(receiver)
         self.assertEqual([call[0] for call in receiver.calls], ["status"])
+
+    def test_missing_or_changed_receiver_coordination_contract_stops_before_upload(self):
+        for value in [None, "", "old-receiver", True]:
+            receiver = FakeReceiver([receipt("unknown", receiver_guard=value)])
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "coordination is not verified"):
+                self.submit(receiver)
+            self.assertEqual([call[0] for call in receiver.calls], ["status"])
+
+    def test_lost_receiver_coordination_during_poll_stops_without_replay(self):
+        receiver = FakeReceiver([receipt("unknown"), receipt("queued"), receipt("active", True, receiver_guard=None)])
+        with self.assertRaises(ValueError):
+            self.submit(receiver)
+        self.assertEqual(sum(call[0] == "deploy" for call in receiver.calls), 1)
 
     def test_all_inflight_failed_uncertain_and_cleanup_states_prevent_upload(self):
         values = [receipt(stage) for stage in [*release.IN_FLIGHT, "failed", "interrupted", "uncertain"]]
@@ -265,8 +330,8 @@ class SubmissionTests(unittest.TestCase):
         self.assertIn("BatchMode=yes", arguments)
         self.assertIn("StrictHostKeyChecking=yes", arguments)
         self.assertIn("UpdateHostKeys=no", arguments)
-        self.assertEqual(arguments[:3], ["/usr/bin/ssh", "-F", "/dev/null"])
-        for option in ["ProxyCommand=none", "ProxyJump=none", "ForwardAgent=no", "PermitLocalCommand=no"]:
+        self.assertEqual(arguments[:4], ["/usr/bin/ssh", "-F", "/dev/null", "-T"])
+        for option in ["ProxyCommand=none", "ProxyJump=none", "ForwardAgent=no", "PermitLocalCommand=no", "IdentityAgent=none", "PreferredAuthentications=publickey"]:
             self.assertIn(option, arguments)
         self.assertEqual(arguments[-2:], ["gumchord-deploy@example.invalid", "status " + COMMIT])
         with self.assertRaises(ValueError):
@@ -274,6 +339,38 @@ class SubmissionTests(unittest.TestCase):
         for host in ["-oProxyCommand=bad", "example.invalid;bad", "name\nname", "user@host"]:
             with self.assertRaises(ValueError):
                 release.Receiver(host, "/synthetic/key", "/synthetic/known_hosts")
+
+    def test_confirmed_cli_uses_fake_provenance_and_receiver_once(self):
+        repo, run, jobs, context = fixture()
+        context["PACKAGE_SHA256"] = self.digest
+        receiver = FakeReceiver([receipt("unknown"), receipt("queued"), receipt("active", True)])
+        @contextmanager
+        def credentials(_):
+            yield receiver
+        out = io.StringIO()
+        with patch.object(release, "GitHub", return_value=FakeGitHub(repo, run, jobs)), \
+                patch.object(release, "clean_checkout") as clean, patch.object(release, "receiver_credentials", credentials), redirect_stdout(out):
+            release.main(["deploy", COMMIT, "42", str(self.package)], context)
+        clean.assert_called_once_with(COMMIT, ".")
+        self.assertEqual(json.loads(out.getvalue())["action"], "receiver_completed")
+        self.assertEqual(sum(call[0] == "deploy" for call in receiver.calls), 1)
+
+    def test_host_pin_credentials_and_child_environment_are_strict(self):
+        context = {"OVH_DEPLOY_HOST": "example.invalid", "OVH_DEPLOY_SSH_KEY": "synthetic-private-material",
+                   "OVH_DEPLOY_KNOWN_HOSTS": "example.invalid ssh-ed25519 YQ==\n"}
+        paths = []
+        with release.receiver_credentials(context) as receiver:
+            paths.extend([receiver.key, receiver.known_hosts])
+            self.assertEqual(receiver.key.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(all(not path.exists() for path in paths))
+        for hosts in ["* ssh-ed25519 YQ==", "other.invalid ssh-ed25519 YQ==", "example.invalid ssh-rsa YQ==", "example.invalid ssh-ed25519 !!!"]:
+            with self.assertRaises(ValueError), release.receiver_credentials({**context, "OVH_DEPLOY_KNOWN_HOSTS": hosts}):
+                self.fail("invalid pin accepted")
+        with patch.dict(os.environ, {"OVH_DEPLOY_SSH_KEY": "synthetic-private-material", "GH_TOKEN": "job-token", "GITHUB_TOKEN": "unused-token"}):
+            self.assertNotIn("OVH_DEPLOY_SSH_KEY", release.child_environment(github=True))
+            self.assertEqual(release.child_environment(github=True)["GH_TOKEN"], "job-token")
+            for name in ["OVH_DEPLOY_SSH_KEY", "GH_TOKEN", "GITHUB_TOKEN"]:
+                self.assertNotIn(name, release.child_environment())
 
 
 if __name__ == "__main__":
