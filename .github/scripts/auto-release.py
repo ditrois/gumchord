@@ -125,6 +125,14 @@ class AutomaticReceiver(release.Receiver):
         for reason in reasons:
             if line == ("GumChord automatic release denied: " + reason).encode("ascii"):
                 raise AutomaticReleaseError("pinned server rejected the request: " + reason)
+        bad_fields = re.fullmatch(rb"GumChord automatic release denied: untrusted workflow identity:([a-z_,]+)", line)
+        if bad_fields:
+            allowed = {"iss", "aud", "repository", "repository_id", "repository_owner", "repository_owner_id",
+                       "repository_visibility", "event_name", "ref", "workflow_ref", "workflow_sha", "sha",
+                       "environment", "runner_environment", "run_attempt"}
+            fields = bad_fields[1].decode("ascii").split(",")
+            if all(field in allowed for field in fields):
+                raise AutomaticReleaseError("pinned server rejected identity fields: " + ", ".join(fields))
         return super().transport_failure(result)
 
 

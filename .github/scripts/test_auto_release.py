@@ -25,7 +25,7 @@ CLAIMS = {
     "repository_owner_id": str(gate.OWNER_ID), "repository_visibility": "public", "event_name": "workflow_run",
     "ref": "refs/heads/main", "workflow_ref": gate.WORKFLOW, "workflow_sha": COMMIT, "sha": COMMIT,
     "environment": gate.ENVIRONMENT, "runner_environment": "github-hosted", "run_attempt": "1", "run_id": "234",
-    "sub": f"repo:{gate.REPO}:environment:{gate.ENVIRONMENT}", "iat": NOW - 5, "nbf": NOW - 5, "exp": NOW + 180,
+    "sub": f"repo:{gate.REPO}:environment:{gate.ENVIRONMENT}", "iat": NOW - 5, "nbf": NOW - 605, "exp": NOW + 180,
 }
 
 
@@ -41,6 +41,9 @@ class ServerTest(unittest.TestCase):
                      ("check", COMMIT, DIGEST, "999", NOW), ("check", COMMIT, DIGEST, CI, NOW + 180)):
             with self.assertRaises(gate.Denied):
                 gate.validate_claims(CLAIMS, *args)
+        for time_fields in ({"nbf": NOW + 31}, {"iat": NOW + 31}, {"exp": NOW + 601}):
+            with self.assertRaises(gate.Denied):
+                gate.validate_claims(dict(CLAIMS, **time_fields), "check", COMMIT, DIGEST, CI, NOW)
 
     def test_probes_never_submit_and_disabled_deploy_never_reads_a_token(self):
         with patch.object(gate, "execute") as execute, patch.object(gate, "enabled", return_value=False), \
