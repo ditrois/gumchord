@@ -10,8 +10,11 @@ Run go test -race ./..., go vet ./..., npm test, offline SEO checker tests and
 the CGO-free build. Keep existing privacy, canonical and sitemap regressions.
 Do not create additional checkouts or worktrees; preserve local changes.
 Public CI must remain hosted, read-only and secret-free. An explicitly authorized
-offline packager and the hard-disabled deployment-preparation template are the
-only preparation exception; neither may contact production or use credentials.
+offline packager and the hard-disabled deployment-preparation implementation are
+the only preparation exception. The latter may contain future scoped receiver
+code/secret references, but must retain all three independent locks (false job,
+first-step exit 1, PREPARATION_ONLY=True). Neither may contact production or use
+credentials during preparation; tests inject fake clients only.
 Do not enable deployment, add operational schedules, production probes or issue
 writers. Real deployment/source cutover requires separate approval and reviewed
 provenance/receiver safeguards. Private operations and production remain outside
