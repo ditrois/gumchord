@@ -4,7 +4,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8');
 test('public CI uses hosted runners, read-only permissions and no operational writers', () => {
-  assert.deepEqual(readdirSync(new URL('../workflows/', import.meta.url)).sort(), ['ci.yml', 'deployment-preparation.yml', 'ssh-status.yml']);
+  assert.deepEqual(readdirSync(new URL('../workflows/', import.meta.url)).sort(), ['auto-deploy.yml', 'ci.yml', 'deployment-preparation.yml', 'ssh-status.yml']);
   assert.match(source, /runs-on: ubuntu-latest/);
   assert.match(source, /permissions:\n  contents: read/);
   assert.match(source, /persist-credentials: false/);
@@ -17,6 +17,38 @@ test('public CI uses hosted runners, read-only permissions and no operational wr
   assert.ok(source.includes('test_build_release.py'));
   assert.ok(source.includes('test_release_control.py'));
   assert.ok(source.includes('test_ssh_status.py'));
+  assert.ok(source.includes('test_auto_release.py'));
+});
+
+test('automatic releases are eligible only for the exact successful main CI', () => {
+  const workflow = readFileSync(new URL('../workflows/auto-deploy.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /on:\n  workflow_run:\n    workflows: \[CI\]\n    branches: \[main\]\n    types: \[completed\]/);
+  assert.match(workflow, /group: gumchord-production-release\n  cancel-in-progress: false/);
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /environment:\n      name: gumchord-auto-production/);
+  assert.doesNotMatch(workflow, /workflow_dispatch|pull_request|workflow_call|schedule:|self-hosted|download-artifact|contents: write|actions: write/);
+  assert.equal((workflow.match(/\bwrite\b/g) ?? []).length, 1);
+  assert.match(workflow, /id-token: write/);
+  assert.match(workflow, /persist-credentials: false/);
+  const [, pre, end] = workflow.split(/(      - name: Submit once or verify only through signed, restricted SSH)/);
+  assert.ok(pre && end);
+  assert.doesNotMatch(pre, /secrets\./);
+  assert.equal((workflow.match(/secrets\./g) ?? []).length, 1);
+  for (const match of workflow.matchAll(/uses: (\S+)@([^\s]+)/g)) assert.match(match[2], /^[a-f0-9]{40}$/);
+  const condition = workflow.match(/    if: >-\n([\s\S]+?)\n    runs-on:/)[1].trim();
+  const github = {repository_id:'1489463633', ref:'refs/heads/main', sha:'example', run_attempt:'1', event:{
+    repository:{private:false}, workflow_run:{workflow_id:446513658, event:'push', status:'completed',
+      conclusion:'success', head_branch:'main', head_repository:{id:1489463633}, head_sha:'example'}}};
+  const verify = (g, mode) => vm.runInNewContext(condition, {github:g, vars:{GUMCHORD_AUTO_DEPLOY_MODE:mode}});
+  assert.equal(verify(github, 'check'), true);
+  assert.equal(verify(github, 'deploy'), true);
+  assert.equal(verify(github, ''), false);
+  for (const change of [g=>{g.ref='refs/heads/feature';},g=>{g.sha='old';},g=>{g.run_attempt='2';},
+    g=>{g.event.workflow_run.conclusion='failure';},g=>{g.event.workflow_run.event='pull_request';},
+    g=>{g.event.workflow_run.workflow_id=2;},g=>{g.event.workflow_run.head_repository.id=2;},
+    g=>{g.event.repository.private=true;},g=>{g.repository_id='2';}]) {
+    const unsafe=structuredClone(github);change(unsafe);assert.equal(verify(unsafe,'deploy'),false);
+  }
 });
 
 test('SSH status workflow is manual main-only owner-approved and separate from deployment', () => {

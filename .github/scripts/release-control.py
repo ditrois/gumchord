@@ -67,6 +67,7 @@ def validate_invocation(candidate, context):
 def child_environment(github=False):
     return {key: value for key, value in os.environ.items()
             if not key.startswith("OVH_DEPLOY_") and key != "GITHUB_TOKEN"
+            and not key.startswith("ACTIONS_ID_TOKEN_")
             and (github or key != "GH_TOKEN")}
 
 
@@ -115,6 +116,10 @@ class GitHub:
 
 def select_candidate(client, candidate, run_id, context):
     validate_invocation(candidate, context)
+    return select_verified_ci(client, candidate, run_id, context, ".github/workflows/deployment-preparation.yml")
+
+
+def select_verified_ci(client, candidate, run_id, context, workflow_path):
     run_id = positive_id(run_id)
     repo = client.get(f"repositories/{CODE_ID}")
     require(isinstance(repo, dict), "Repository metadata missing")
@@ -125,7 +130,7 @@ def select_candidate(client, candidate, run_id, context):
             and repo.get("name") in ("gumchord-code", "gumchord")
             and full_name == f"ditrois/{repo.get('name')}", "Wrong release repository")
     require(context.get("GITHUB_REPOSITORY") == full_name
-            and context.get("GITHUB_WORKFLOW_REF") == f"{full_name}/.github/workflows/deployment-preparation.yml@refs/heads/main"
+            and context.get("GITHUB_WORKFLOW_REF") == f"{full_name}/{workflow_path}@refs/heads/main"
             and context.get("GITHUB_WORKFLOW_SHA") == candidate, "Workflow source mismatch")
     root = f"repos/{full_name}"
     latest = client.get(f"{root}/git/ref/heads/main")["object"]["sha"]
@@ -196,6 +201,10 @@ class Receiver:
         if action == "deploy":
             require(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest) and package is not None, "Package checksum required")
             command += " " + digest
+        with Path(package).open("rb") if package is not None else open(os.devnull, "rb") as stream:
+            return self.transport(command, stream, 120 if action == "deploy" else 30)
+
+    def transport(self, command, stream, timeout):
         arguments = ["/usr/bin/ssh", "-F", "/dev/null", "-T", "-i", str(self.key), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
                      "-o", "PreferredAuthentications=publickey", "-o", "IdentityAgent=none",
                      "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no", "-o", "ConnectTimeout=15",
@@ -203,9 +212,8 @@ class Receiver:
                      "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
                      "-o", "UserKnownHostsFile=" + str(self.known_hosts), "gumchord-deploy@" + self.host, command]
         try:
-            with Path(package).open("rb") if package is not None else open(os.devnull, "rb") as stream:
-                result = subprocess.run(arguments, stdin=stream, capture_output=True,
-                                        env=child_environment(), timeout=120 if action == "deploy" else 30, check=False)
+            result = subprocess.run(arguments, stdin=stream, capture_output=True,
+                                    env=child_environment(), timeout=timeout, check=False)
         except (OSError, subprocess.TimeoutExpired):
             raise ValueError("Receiver response uncertain; inspect receipt before any future action") from None
         require(result.returncode == 0 and len(result.stdout) <= 65536, "Receiver refused or response uncertain; no upload retry")
