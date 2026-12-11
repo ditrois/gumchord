@@ -1,15 +1,29 @@
-name: Inactive deployment preparation
+name: Manual GumChord deployment with owner approval
 
-# Inactive implementation, not activation approval. Three independent locks:
-# literal-false job, first-step exit 1, release-control.py PREPARATION_ONLY=True.
-# No automatic trigger; no secrets/environment/receiver are installed by this PR.
+# Activation candidate only. Do not merge or dispatch without separate approval.
+# No automatic trigger. Server access is still status-only until separately reviewed.
 on:
   workflow_dispatch:
     inputs:
       ci_run_id:
-        description: Successful same-repository main-push CI run (unused while locked)
+        description: Successful CI run for the exact current main commit
         type: string
         required: true
+      confirm_application_cutover:
+        description: Explicitly approve this application's reviewed source cutover
+        type: boolean
+        required: true
+        default: false
+      confirm_schema_upgrade:
+        description: Approve the reviewed pending migrations through the existing receiver
+        type: boolean
+        required: true
+        default: false
+      confirm_writer_coordination:
+        description: Confirm receiver/publication writer coordination has been verified
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -20,9 +34,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  locked:
-    name: Production deployment remains disabled
-    if: ${{ false && github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false }}
+  deploy:
+    name: Owner-approved manual GumChord deployment
+    if: ${{ github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.actor_id == '73281575' && github.actor == 'nyomanjyotisa' && inputs.confirm_application_cutover && inputs.confirm_schema_upgrade && inputs.confirm_writer_coordination }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
@@ -30,9 +44,10 @@ jobs:
     env:
       CANDIDATE_SHA: ${{ github.sha }}
       CI_RUN_ID: ${{ inputs.ci_run_id }}
+      CONFIRM_APPLICATION_CUTOVER: ${{ inputs.confirm_application_cutover }}
+      CONFIRM_SCHEMA_UPGRADE: ${{ inputs.confirm_schema_upgrade }}
+      CONFIRM_WRITER_COORDINATION: ${{ inputs.confirm_writer_coordination }}
     steps:
-      - name: Refuse deployment even if the job guard is removed
-        run: exit 1
       - name: Checkout exact workflow main commit without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

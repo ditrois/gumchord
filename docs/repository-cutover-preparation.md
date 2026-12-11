@@ -1,9 +1,10 @@
-# Repository cutover preparation — not deployment authorization
+# Manual activation candidate — not cutover authorization
 
-This preparation adds local release packaging and repository identity checks.
-It does not connect this repository to a server, move credentials, run migrations,
-rename repositories or enable production workflows. Private PR #91, publication
-and task schedules, email, DNS and the live application remain untouched.
+This draft proposes an owner-approved manual deployment path. It does not merge
+itself, dispatch a workflow, widen the status-only key, install receiver code, run
+migrations or activate production. Creating the PR is not execution authorization.
+Private PR #91, publication/task schedules, old tokens, email, DNS and repository
+names stay unchanged. This is not an auto-deploy proposal.
 
 ## Intended two-repository layout
 
@@ -32,35 +33,65 @@ stop the operation without falling back to a name. Existing markers, previous-op
 and uncertain-POST guards are preserved. This is candidate code only, not a
 production update; the independent monitor needs matching protection separately.
 
-## What remains locked
+## What this draft would change, and what remains blocked
 
-`deployment-preparation.yml` is an inactive implementation, not permission to
-release. It has only a manual trigger and three independent locks: a literal
-false job condition, first-step `exit 1`, and `PREPARATION_ONLY=True` in the helper.
-Changing a repository variable cannot unlock it. Removing only the job guard
-still stops at the first step; bypassing both workflow guards still stops in the
-CLI before environment/credentials, GitHub or SSH access.
+The default branch's previous false-job / first-step `exit 1` / constant CLI locks
+remain unchanged while this PR is unmerged. **This branch** replaces them with
+manual owner/main/source guards and three explicit boolean confirmations, each
+defaulting to false: application cutover, reviewed schema upgrade, and verified
+writer coordination. No push, workflow-run, scheduled or PR deployment trigger is
+added. A merge alone would not dispatch a deployment.
 
-The unreachable job defines a future `gumchord-production` environment and
-references a future repository/environment-specific `OVH_DEPLOY_SSH_KEY` plus
-`OVH_DEPLOY_HOST`/`OVH_DEPLOY_KNOWN_HOSTS` variables. This PR installs none of them,
-creates no environment and runs no workflow dispatch. Secrets are scoped only to
-the final unreachable receiver step, not the source build or public CI. The
-private legacy deployment job is independently locked; neither source is enabled.
-Public CI remains hosted, read-only and secret-free and runs fake-client tests.
+The job still needs the existing main-only `gumchord-production` environment's
+manual owner approval. This PR changes no environment protection, variable,
+secret, SSH key or server file. Production credentials are scoped only to the
+final receiver step, not the build or ordinary public CI. The CLI rechecks the
+owner, triggering actor, source workflow/main SHA and explicit confirmations before
+any API/credential access. Tests inject fake clients only.
 
-**Do not toggle this workflow to enable deployment.** A later separately approved
-PR and operational authorization must remove the locks, review the final main CI
-and receiver contract, establish protected access and execute controlled cutover.
-This preparation adds no auto-deploy, mirror, scheduled task, issue writer or
-production probe. It does not deploy the independent monitor or change credentials.
+The server key currently permits **status only**, so it still cannot upload or
+deploy. In addition, this candidate refuses an upload unless the receiver's status
+response advertises the reviewed `gumchord-activation-publication-v1` coordination
+contract. The inspected receiver does not yet implement that contract. Neither
+checking confirmation boxes nor passing CI resolves these operational blockers.
+The private legacy deployment path remains independently locked.
 
-### Inactive release protocol
+### Receiver and writer prerequisites — blocked for cutover
+
+The inspected publication service takes `publication.lock`, while activation takes
+a separate activation lock. An activation lock alone does **not** prove that a
+publication writer cannot overlap a backup/schema transition. Before cutover:
+
+- Separately review and test a receiver change that serializes activation with
+  the existing publication writer's mutex. Use a consistent lock order and bounded
+  wait; hold coordination across fresh backup, migration and release switching.
+  Preserve existing lock ownership/permissions; do not create a root-owned
+  replacement that prevents the application writer from using its own lock.
+- Validate contention, cleanup, failure and maintenance/health behavior with
+  synthetic fixtures, then verify the installed helper's exact reviewed hash.
+  Keep timer calendars, publication receipts and cursors unchanged. Do not hide
+  busy/failed service results to make a check green.
+- Only that correctly implemented receiver may add
+  `receiver_guard: "gumchord-activation-publication-v1"` to **status responses**,
+  including an unknown candidate receipt. Do not simply stamp this field on the
+  old receiver. The client checks it before upload and during polling. Existing
+  receipt files/journals need no rewriting.
+- Under separate operational approval, update only the prepared key's forced
+  command to allow exact `status SHA` and `deploy SHA DIGEST`. Keep `restrict`,
+  root ownership, and denial of shell, file transfer and rollback. Do not reuse a
+  broader legacy key, rotate old tokens or change the existing receiver protocol.
+
+No such receiver/access change is installed by this PR. Do not merge or request
+a real deployment until these prerequisites and independent current-state checks
+have evidence and explicit approval. Green code CI is not production readiness.
+
+### Proposed owner-approved release protocol
 
 The design follows the existing Seratus release pattern: rebuild verified source
 instead of consuming artifacts produced by a triggering or fork PR run.
 
-1. Accept only a numeric CI run ID in a manual invocation on this public repository's
+1. Require the configured owner and all three explicit confirmations, then accept
+   only a numeric CI run ID in a manual invocation on this public repository's
    exact current `main` commit. Require matching workflow ref/SHA and immutable
    repository ID, owner, current/planned name, public visibility and archive state.
 2. Read the exact CI workflow ID/path and its latest attempt's complete job pages.
@@ -75,7 +106,8 @@ instead of consuming artifacts produced by a triggering or fork PR run.
 4. Immediately before submission, re-read repository/main/CI and request the
    candidate's receipt through pinned, noninteractive SSH. Any existing in-flight,
    uncertain, failed or operator/cleanup-pending receipt stops. A successful old
-   receipt is **not replayed** and is not claimed to prove the current live version.
+   receipt also refuses the run for operator review: it is **not replayed** and
+   does not turn a historical receipt into a green claim of the current release.
 5. Recheck main/CI again, then submit at most once with the package SHA-256. Use the
    existing restricted `status SHA` / `deploy SHA DIGEST` protocol and shared server
    receive/activation locks, not a new server path or per-repository receiver.
@@ -85,10 +117,21 @@ instead of consuming artifacts produced by a triggering or fork PR run.
    failure, interruption, cleanup flag or polling deadline requires operator review;
    it never retries an upload. No cancel-in-progress during a release.
 
-The implementation is tested with synthetic API/SSH responses only. It does not
-prove live SSH compatibility, real staff browser flows, current production parity,
-or a deployed cross-repository integration. The candidate includes a fifteenth
-migration and unreleased application changes; it is not infrastructure-only.
+The release implementation is tested with synthetic API/SSH responses only.
+The separate status-only workflow has proved read access, not write capability,
+writer coordination, migration/deployment success or rollback safety. The candidate
+includes a fifteenth migration and unreleased application changes; this is not
+an infrastructure-only cutover. No real deploy/dry-run command is executed here.
+
+For a later authorized cutover: review the receiver/access prerequisites, obtain
+separate merge and execution approval, wait for exact postmerge main CI, request
+one manual run with its CI ID and explicit confirmations, and approve the existing
+environment normally. The receiver must make and verify a fresh independent backup
+before schema work. Observe the receipt without retries; any uncertain/interrupted
+or operator-review state stops for investigation, not a ledger reset or blind
+database restore. Independently compare the actual live release, migrations,
+login/pages, next natural publication tick and backup afterward. No repository
+rename, private cleanup, email change or merge of PR #91 is implied.
 
 ```sh
 python3 -m unittest discover -s .github/scripts -p 'test_release_control.py' -v
@@ -128,9 +171,10 @@ GitHub may create an environment deployment **metadata record** for this read-on
 job. That is not an application deployment: inspect the server's actual release,
 uploads and receiver receipts when checking for production changes. Ordinary PR CI
 only tests synthetic API/SSH fixtures and never accesses this environment or VPS.
-Creating this PR is not permission to merge, dispatch, bypass approval, unlock
-deployment or change the environment/server. All three deployment locks remain
-byte-for-byte unchanged.
+This status-only workflow is unchanged by the activation proposal and never unlocks
+deployment. The current draft is not permission to merge, dispatch, bypass review,
+or change the environment/server. The default branch's locks remain in place
+until a separately approved merge; the status-only key still forbids writes.
 
 ```sh
 python3 -m unittest discover -s .github/scripts -p 'test_ssh_status.py' -v

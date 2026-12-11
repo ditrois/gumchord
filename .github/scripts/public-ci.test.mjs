@@ -46,20 +46,38 @@ test('SSH status workflow is manual main-only owner-approved and separate from d
   assert.doesNotMatch(helper, /ssh-keyscan|release-control|build-release|systemctl|scp |rsync |sftp|shell=True/);
 });
 
-test('inactive release implementation retains independent job, step and CLI locks', () => {
+test('activation candidate is manual owner/main-only with explicit cutover, schema and writer approval', () => {
   const preparation = readFileSync(new URL('../workflows/deployment-preparation.yml', import.meta.url), 'utf8');
   const executable = preparation.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n');
   assert.match(executable, /on:\n  workflow_dispatch:\n    inputs:\n      ci_run_id:/);
   assert.match(executable, /permissions:\n  contents: read/);
   assert.match(executable, /actions: read/);
-  assert.match(executable, /if: \$\{\{ false && github\.repository_id == '1489463633' && github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main' && github\.event\.repository\.private == false \}\}/);
+  const condition = executable.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1];
+  assert.ok(condition);
+  const good = {repository_id:'1489463633',event_name:'workflow_dispatch',ref:'refs/heads/main',actor_id:'73281575',actor:'nyomanjyotisa',event:{repository:{private:false}}};
+  const confirmed = {confirm_application_cutover:true,confirm_schema_upgrade:true,confirm_writer_coordination:true};
+  assert.equal(vm.runInNewContext(condition,{github:good,inputs:confirmed}),true);
+  for(const name of Object.keys(confirmed)){
+    assert.equal(vm.runInNewContext(condition,{github:good,inputs:{...confirmed,[name]:false}}),false);
+    assert.match(executable,new RegExp(name+':\\n\\s+description: [^\\n]+\\n\\s+type: boolean\\n\\s+required: true\\n\\s+default: false'));
+  }
+  for(const change of [g=>{g.repository_id='1485844407';},g=>{g.event_name='push';},g=>{g.event_name='pull_request';},g=>{g.ref='refs/heads/feature';},g=>{g.actor_id='1';},g=>{g.actor='other';},g=>{g.event.repository.private=true;}]){
+    const github=structuredClone(good);change(github);
+    assert.equal(vm.runInNewContext(condition,{github,inputs:confirmed}),false);
+  }
   assert.match(executable, /runs-on: ubuntu-latest/);
   assert.match(executable, /cancel-in-progress: false/);
-  assert.match(executable, /steps:\n      - name: Refuse deployment even if the job guard is removed\n        run: exit 1\n      - name: Checkout/);
+  assert.match(executable, /environment:\n      name: gumchord-production/);
+  assert.match(executable, /steps:\n      - name: Checkout exact workflow main commit without persisted credentials/);
   const helper = readFileSync(new URL('release-control.py', import.meta.url), 'utf8');
-  assert.match(helper, /^PREPARATION_ONLY = True$/m);
-  assert.match(helper, /def main\([^\n]*\):\n    require\(not PREPARATION_ONLY,/);
-  assert.doesNotMatch(executable, /workflow_run:|push:|pull_request|schedule:|issues:|write|self-hosted|ditrois-deploy|download-artifact|upload-artifact/);
+  assert.match(helper, /def validate_invocation\(candidate, context\):/);
+  for(const name of ['CONFIRM_APPLICATION_CUTOVER','CONFIRM_SCHEMA_UPGRADE','CONFIRM_WRITER_COORDINATION'])assert.ok(helper.includes('"'+name+'"'));
+  assert.match(helper, /GITHUB_TRIGGERING_ACTOR"\) == "nyomanjyotisa"/);
+  const main = helper.slice(helper.indexOf('def main('));
+  assert.ok(main.indexOf('validate_invocation(candidate, context)') < main.indexOf('client = GitHub()'));
+  assert.match(helper,/RECEIVER_GUARD = "gumchord-activation-publication-v1"/);
+  assert.match(helper,/receipt.get\("receiver_guard"\) == RECEIVER_GUARD/);
+  assert.doesNotMatch(executable, /workflow_run:|push:|pull_request|schedule:|workflow_call:|issues:|\bwrite\b|self-hosted|ditrois-deploy|download-artifact|upload-artifact|continue-on-error/);
   assert.match(executable, /persist-credentials: false/);
   assert.match(executable, /cache: false/);
   assert.equal((executable.match(/secrets\./g) ?? []).length, 1);

@@ -1,9 +1,10 @@
-"""Locked GumChord release controls. No execution until a separately approved PR.
+"""Candidate manual release controls. PR creation is not cutover authorization.
 
-Tests call pure validators and inject fake GitHub/SSH clients. The CLI refuses
-before environment/credentials/network access while PREPARATION_ONLY is true.
+Tests inject fake clients. The CLI refuses before API/credential access unless
+owner/main source and explicit cutover, schema and writer confirmations agree.
 """
 from contextlib import contextmanager
+import base64
 import hashlib
 import json
 import os
@@ -14,9 +15,9 @@ import sys
 import tempfile
 import time
 
-PREPARATION_ONLY = True
 CODE_ID = 1489463633
 CI_WORKFLOW_ID = 446513658
+RECEIVER_GUARD = "gumchord-activation-publication-v1"
 SHA = re.compile(r"[a-f0-9]{40}")
 IN_FLIGHT = {"queued", "preparing", "offsite-backup", "migrations", "preflight", "switching"}
 
@@ -36,19 +37,43 @@ def positive_id(value):
     return int(value)
 
 
+def validate_invocation(candidate, context):
+    commit_sha(candidate)
+    require(all(context.get(name) == "true" for name in (
+        "CONFIRM_APPLICATION_CUTOVER", "CONFIRM_SCHEMA_UPGRADE", "CONFIRM_WRITER_COORDINATION")),
+        "Explicit cutover, schema and verified writer-coordination confirmations required")
+    repository = context.get("GITHUB_REPOSITORY")
+    require(context.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and context.get("GITHUB_REF") == "refs/heads/main"
+            and context.get("GITHUB_REPOSITORY_ID") == str(CODE_ID)
+            and context.get("GITHUB_SHA") == candidate
+            and context.get("GITHUB_ACTOR_ID") == "73281575"
+            and context.get("GITHUB_ACTOR") == "nyomanjyotisa"
+            and context.get("GITHUB_TRIGGERING_ACTOR") == "nyomanjyotisa"
+            and repository in ("ditrois/gumchord-code", "ditrois/gumchord"), "Untrusted release invocation")
+    require(context.get("GITHUB_WORKFLOW_REF") == f"{repository}/.github/workflows/deployment-preparation.yml@refs/heads/main"
+            and context.get("GITHUB_WORKFLOW_SHA") == candidate, "Workflow source mismatch")
+
+
+def child_environment(github=False):
+    return {key: value for key, value in os.environ.items()
+            if not key.startswith("OVH_DEPLOY_") and key != "GITHUB_TOKEN"
+            and (github or key != "GH_TOKEN")}
+
+
 def verify_ci(repository, run, jobs, latest_main, candidate):
     commit_sha(candidate)
     require(latest_main == candidate, "Candidate is no longer latest main")
     require(isinstance(repository, dict), "Repository metadata missing")
     require(type(repository.get("id")) is int and repository["id"] == CODE_ID, "Wrong repository ID")
     require(repository.get("private") is False and repository.get("archived") is False, "Code must be public and active")
-    require((repository.get("owner") or {}).get("login") == "ditrois", "Wrong repository owner")
+    require(isinstance(repository.get("owner"), dict) and repository["owner"].get("login") == "ditrois", "Wrong repository owner")
     name = repository.get("name")
     require(name in ("gumchord-code", "gumchord") and repository.get("full_name") == f"ditrois/{name}", "Wrong code identity")
     require(isinstance(run, dict), "CI metadata missing")
     for key in ("repository", "head_repository"):
-        metadata = run.get(key) or {}
-        require(type(metadata.get("id")) is int and metadata["id"] == CODE_ID
+        metadata = run.get(key)
+        require(isinstance(metadata, dict) and type(metadata.get("id")) is int and metadata["id"] == CODE_ID
                 and metadata.get("private") is False
                 and metadata.get("full_name") == repository["full_name"], "Foreign or fork CI source")
     require(run.get("workflow_id") == CI_WORKFLOW_ID and run.get("path") == ".github/workflows/ci.yml", "Wrong CI workflow")
@@ -73,23 +98,21 @@ def verify_ci(repository, run, jobs, latest_main, candidate):
 class GitHub:
     """Read-only GitHub API using the job's short-lived read-only token."""
     def get(self, path):
-        result = subprocess.run(["gh", "api", "--method", "GET", path], capture_output=True, timeout=30, check=False)
+        result = subprocess.run(["gh", "api", "--hostname", "github.com", "--method", "GET", path], capture_output=True,
+                                env=child_environment(github=True), timeout=30, check=False)
         require(result.returncode == 0 and len(result.stdout) <= 10 * 1024 * 1024, "GitHub read failed; release refused")
         return json.loads(result.stdout)
 
 
 def select_candidate(client, candidate, run_id, context):
-    commit_sha(candidate)
+    validate_invocation(candidate, context)
     run_id = positive_id(run_id)
-    require(context.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-            and context.get("GITHUB_REF") == "refs/heads/main"
-            and context.get("GITHUB_REPOSITORY_ID") == str(CODE_ID)
-            and context.get("GITHUB_SHA") == candidate, "Untrusted release invocation")
     repo = client.get(f"repositories/{CODE_ID}")
+    require(isinstance(repo, dict), "Repository metadata missing")
     full_name = repo.get("full_name", "")
     # Validate repository before interpolating its name into any further API path.
     require(repo.get("id") == CODE_ID and repo.get("private") is False and repo.get("archived") is False
-            and (repo.get("owner") or {}).get("login") == "ditrois"
+            and isinstance(repo.get("owner"), dict) and repo["owner"].get("login") == "ditrois"
             and repo.get("name") in ("gumchord-code", "gumchord")
             and full_name == f"ditrois/{repo.get('name')}", "Wrong release repository")
     require(context.get("GITHUB_REPOSITORY") == full_name
@@ -145,6 +168,13 @@ def receipt_state(receipt, candidate, allow_unknown=False):
     raise ValueError("Uncertain or failed receipt; no retry or database restore authorized")
 
 
+def coordinated_status(receiver, candidate, allow_unknown=False):
+    receipt = receiver.request("status", candidate)
+    require(isinstance(receipt, dict) and receipt.get("receiver_guard") == RECEIVER_GUARD,
+            "Receiver activation/publication coordination is not verified; no upload authorized")
+    return receipt_state(receipt, candidate, allow_unknown)
+
+
 class Receiver:
     def __init__(self, host, key, known_hosts):
         require(isinstance(host, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}", host), "Explicit deploy host required")
@@ -157,7 +187,8 @@ class Receiver:
         if action == "deploy":
             require(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest) and package is not None, "Package checksum required")
             command += " " + digest
-        arguments = ["/usr/bin/ssh", "-F", "/dev/null", "-i", str(self.key), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+        arguments = ["/usr/bin/ssh", "-F", "/dev/null", "-T", "-i", str(self.key), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+                     "-o", "PreferredAuthentications=publickey", "-o", "IdentityAgent=none",
                      "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no", "-o", "ConnectTimeout=15",
                      "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ProxyCommand=none", "-o", "ProxyJump=none",
                      "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
@@ -165,7 +196,7 @@ class Receiver:
         try:
             with Path(package).open("rb") if package is not None else open(os.devnull, "rb") as stream:
                 result = subprocess.run(arguments, stdin=stream, capture_output=True,
-                                        timeout=120 if action == "deploy" else 30, check=False)
+                                        env=child_environment(), timeout=120 if action == "deploy" else 30, check=False)
         except (OSError, subprocess.TimeoutExpired):
             raise ValueError("Receiver response uncertain; inspect receipt before any future action") from None
         require(result.returncode == 0 and len(result.stdout) <= 65536, "Receiver refused or response uncertain; no upload retry")
@@ -174,17 +205,25 @@ class Receiver:
 
 @contextmanager
 def receiver_credentials(context):
-    # Called only by the disabled future deploy CLI, never by CI tests.
+    # Called only after explicit manual authorization and verified matching CI.
+    host = context.get("OVH_DEPLOY_HOST", "")
     key = context.get("OVH_DEPLOY_SSH_KEY", "")
     hosts = context.get("OVH_DEPLOY_KNOWN_HOSTS", "")
-    require(0 < len(key) <= 32768 and 0 < len(hosts) <= 32768, "Scoped SSH credentials/known hosts required")
+    require(isinstance(host, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}", host), "Explicit deploy host required")
+    require(isinstance(key, str) and 0 < len(key.strip()) <= 32768
+            and isinstance(hosts, str) and 0 < len(hosts) <= 32768, "Scoped SSH credentials/known hosts required")
+    lines = hosts.strip().splitlines()
+    require(len(lines) == 1, "One explicit pinned host key required")
+    pin = lines[0].split()
+    require(len(pin) == 3 and pin[0] == host and pin[1] == "ssh-ed25519"
+            and len(base64.b64decode(pin[2], validate=True)) > 0, "Host pin identity mismatch")
     with tempfile.TemporaryDirectory(prefix="gumchord-release-ssh-") as directory:
         key_path, host_path = Path(directory) / "key", Path(directory) / "known_hosts"
-        for path, data in [(key_path, key), (host_path, hosts)]:
+        for path, data in [(key_path, key), (host_path, lines[0])]:
             with path.open("x") as stream:
                 stream.write(data.rstrip("\n") + "\n")
             path.chmod(0o600)
-        yield Receiver(context.get("OVH_DEPLOY_HOST", ""), key_path, host_path)
+        yield Receiver(host, key_path, host_path)
 
 
 def submit_release(candidate, package, receiver, recheck, sleep=time.sleep, monotonic=time.monotonic):
@@ -195,16 +234,16 @@ def submit_release(candidate, package, receiver, recheck, sleep=time.sleep, mono
     # The input is created in the same trusted job, not downloaded from PR CI.
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     recheck()
-    first = receipt_state(receiver.request("status", candidate), candidate, allow_unknown=True)
+    first = coordinated_status(receiver, candidate, allow_unknown=True)
     if first == "recorded":
-        return {"commit": candidate, "action": "already_recorded_no_replay", "current_live_release_verified": False}
+        raise ValueError("Candidate already recorded; inspect the live release separately, never replay")
     require(first == "absent", "Deployment already in flight; no replay authorized")
     recheck()
     submitted = receiver.request("deploy", candidate, package=package, digest=digest)
     require(receipt_state(submitted, candidate) in ("inflight", "recorded"), "Unexpected submission response")
     deadline = monotonic() + 1800
     while monotonic() < deadline:
-        state = receipt_state(receiver.request("status", candidate), candidate)
+        state = coordinated_status(receiver, candidate)
         if state == "recorded":
             return {"commit": candidate, "action": "receiver_completed", "sha256": digest}
         sleep(5)
@@ -212,11 +251,11 @@ def submit_release(candidate, package, receiver, recheck, sleep=time.sleep, mono
 
 
 def main(arguments=None, context=None):
-    require(not PREPARATION_ONLY, "Deployment preparation is locked; no credentials, API or SSH access attempted")
     arguments = sys.argv[1:] if arguments is None else arguments
     context = os.environ if context is None else context
     require(len(arguments) in (3, 4) and arguments[0] in ("select", "deploy"), "Expected select/deploy COMMIT CI_RUN_ID [PACKAGE]")
     mode, candidate, run_id = arguments[:3]
+    validate_invocation(candidate, context)
     client = GitHub()
     recheck = lambda: select_candidate(client, candidate, run_id, context)
     selected = recheck()
@@ -234,4 +273,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        raise SystemExit("Release refused or uncertain. Preparation remains locked; no automatic retry or database restore.") from None
+        raise SystemExit("Release refused or uncertain. Inspect authorization and receipts; no automatic retry or database restore.") from None
