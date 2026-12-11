@@ -42,25 +42,26 @@ defaulting to false: application cutover, reviewed schema upgrade, and verified
 writer coordination. No push, workflow-run, scheduled or PR deployment trigger is
 added. A merge alone would not dispatch a deployment.
 
-The job still needs the existing main-only `gumchord-production` environment's
-manual owner approval. This PR changes no environment protection, variable,
+The upload job still needs the existing main-only `gumchord-production`
+environment's manual owner approval, after the package job has finished.
+This PR changes no environment protection, variable,
 secret, SSH key or server file. Production credentials are scoped only to the
 final receiver step, not the build or ordinary public CI. The CLI rechecks the
 owner, triggering actor, source workflow/main SHA and explicit confirmations before
 any API/credential access. Tests inject fake clients only.
 
-The server key currently permits **status only**, so it still cannot upload or
-deploy. In addition, this candidate refuses an upload unless the receiver's status
-response advertises the reviewed `gumchord-activation-publication-v1` coordination
-contract. The inspected receiver does not yet implement that contract. Neither
-checking confirmation boxes nor passing CI resolves these operational blockers.
+This candidate refuses an upload unless the receiver's status advertises the
+reviewed `gumchord-activation-publication-v1` coordination contract. A future
+upload also requires a separate time-limited, server-side approval matching
+the exact commit and package SHA-256. Neither the checkboxes nor GitHub
+environment approval alone can authorize it.
 The private legacy deployment path remains independently locked.
 
 ### Receiver and writer prerequisites — blocked for cutover
 
-The inspected publication service takes `publication.lock`, while activation takes
-a separate activation lock. An activation lock alone does **not** prove that a
-publication writer cannot overlap a backup/schema transition. Before cutover:
+An activation lock alone does **not** prove that a publication writer cannot
+overlap a backup/schema transition. Before cutover, confirm the separately
+deployed controls rather than inferring their state from this PR:
 
 - Separately review and test a receiver change that serializes activation with
   the existing publication writer's mutex. Use a consistent lock order and bounded
@@ -100,20 +101,31 @@ instead of consuming artifacts produced by a triggering or fork PR run.
    fork or mismatched-attempt evidence stops the release. Build only the clean,
    exact checkout with the pinned Go toolchain, without production credentials.
 3. Build the bounded deterministic receiver package outside the source tree. No
-   application startup, lifecycle command, migration, publication or test issue is
-   run by the workflow. The existing receiver owns controlled server-side migration,
-   backup and health handling during a future approved release.
-4. Immediately before submission, re-read repository/main/CI and request the
+   application startup, lifecycle command, migration, publication or test issue
+   is run during packaging. Store exactly one `.tgz` in an immutable Actions
+   artifact. The build job has no production environment or SSH credentials.
+   Its summary shows the commit, inner package SHA-256, artifact ID/link, run ID
+   and attempt. The artifact expires after one day and cannot be overwritten.
+4. Review that summary and optionally download the artifact to verify the inner
+   `.tgz` (not the outer Actions archive). After separate cutover approval, record
+   that exact commit and digest in the receiver's time-limited approval, **then**
+   approve the waiting environment job. That job only downloads the immutable
+   artifact ID from the same run/attempt, never rebuilds, and refuses missing,
+   stale or changed package data before SSH. If review expires or the attempt
+   changes, stop and review a new package; do not bless an older artifact or use
+   a partial rerun to continue an uncertain upload.
+5. Immediately before submission, re-read repository/main/CI and request the
    candidate's receipt through pinned, noninteractive SSH. Any existing in-flight,
    uncertain, failed or operator/cleanup-pending receipt stops. A successful old
    receipt also refuses the run for operator review: it is **not replayed** and
    does not turn a historical receipt into a green claim of the current release.
-5. Recheck main/CI again, then submit at most once with the package SHA-256. Use the
+6. Recheck main/CI and package bytes again, then submit at most once with the
+   reviewed package SHA-256. Use the
    existing restricted `status SHA` / `deploy SHA DIGEST` protocol and shared server
    receive/activation locks, not a new server path or per-repository receiver.
    Never bypass host-key checking, open a shell, restart services, invoke rollback,
    replay migration or restore a database from the client.
-6. After submission, only bounded status reads are allowed. A lost/invalid response,
+7. After submission, only bounded status reads are allowed. A lost/invalid response,
    failure, interruption, cleanup flag or polling deadline requires operator review;
    it never retries an upload. No cancel-in-progress during a release.
 
@@ -125,8 +137,8 @@ an infrastructure-only cutover. No real deploy/dry-run command is executed here.
 
 For a later authorized cutover: review the receiver/access prerequisites, obtain
 separate merge and execution approval, wait for exact postmerge main CI, request
-one manual run with its CI ID and explicit confirmations, and approve the existing
-environment normally. The receiver must make and verify a fresh independent backup
+one manual run with its CI ID and explicit confirmations, and follow the package
+and environment approval sequence above. The receiver must make and verify a fresh independent backup
 before schema work. Observe the receipt without retries; any uncertain/interrupted
 or operator-review state stops for investigation, not a ledger reset or blind
 database restore. Independently compare the actual live release, migrations,
@@ -174,7 +186,7 @@ only tests synthetic API/SSH fixtures and never accesses this environment or VPS
 This status-only workflow is unchanged by the activation proposal and never unlocks
 deployment. The current draft is not permission to merge, dispatch, bypass review,
 or change the environment/server. The default branch's locks remain in place
-until a separately approved merge; the status-only key still forbids writes.
+until a separately approved merge; the status-only workflow never attempts a write.
 
 ```sh
 python3 -m unittest discover -s .github/scripts -p 'test_ssh_status.py' -v
@@ -205,7 +217,8 @@ repeated packaging deterministic within the same toolchain. Linked/hidden assets
 databases, environment files, unsupported files, duplicate/invalid migrations,
 wrong binaries and receiver-limit violations are refused. Existing outputs and
 symlinks are never replaced. The packager uses no credentials, database, network
-or external commands, and CI uploads no package.
+or external commands. Ordinary PR CI uploads no package; only the separately
+authorized release workflow's package job stores its review artifact.
 
 The receiver limits are separate: **150 MiB of uncompressed member payloads**,
 at most **500 members**, and **100 MiB for the compressed upload**. The packager

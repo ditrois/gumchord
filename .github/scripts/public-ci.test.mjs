@@ -77,7 +77,7 @@ test('activation candidate is manual owner/main-only with explicit cutover, sche
   assert.ok(main.indexOf('validate_invocation(candidate, context)') < main.indexOf('client = GitHub()'));
   assert.match(helper,/RECEIVER_GUARD = "gumchord-activation-publication-v1"/);
   assert.match(helper,/receipt.get\("receiver_guard"\) == RECEIVER_GUARD/);
-  assert.doesNotMatch(executable, /workflow_run:|push:|pull_request|schedule:|workflow_call:|issues:|\bwrite\b|self-hosted|ditrois-deploy|download-artifact|upload-artifact|continue-on-error/);
+  assert.doesNotMatch(executable, /workflow_run:|push:|pull_request|schedule:|workflow_call:|issues:|\bwrite\b|self-hosted|ditrois-deploy|continue-on-error/);
   assert.match(executable, /persist-credentials: false/);
   assert.match(executable, /cache: false/);
   assert.equal((executable.match(/secrets\./g) ?? []).length, 1);
@@ -85,4 +85,38 @@ test('activation candidate is manual owner/main-only with explicit cutover, sche
   assert.match(executable, /go-version: '1.27.5'/);
   for (const match of executable.matchAll(/uses: (\S+)@([^\s]+)/g)) assert.match(match[2], /^[a-f0-9]{40}$/);
   assert.match(executable, /run: python3 \.github\/scripts\/release-control\.py deploy/);
+});
+
+test('only the approved job can send the same package from this run and attempt', () => {
+  const workflow = readFileSync(new URL('../workflows/deployment-preparation.yml', import.meta.url), 'utf8');
+  const [, build, deploy] = workflow.split(/^  (?:package|deploy):\s*$/m);
+  assert.ok(build && deploy);
+  assert.doesNotMatch(build, /environment:|secrets\.|OVH_DEPLOY_|release-control\.py deploy|download-artifact/);
+  assert.match(build, /sha256sum "\$RUNNER_TEMP\/gumchord-release\.tgz"/);
+  assert.match(build, /path: \$\{\{ runner.temp \}\}\/gumchord-release.tgz/);
+  assert.match(build, /overwrite: false/);
+  assert.match(build, /artifact_id: \$\{\{ steps.artifact.outputs.artifact-id \}\}/);
+  assert.match(build, /package_sha256: \$\{\{ steps.build.outputs.package_sha256 \}\}/);
+  assert.match(build, /Package SHA-256: %s/);
+  assert.match(build, />> "\$GITHUB_STEP_SUMMARY"/);
+  assert.match(deploy, /needs: package/);
+  const condition = deploy.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1];
+  assert.ok(condition);
+  const github = {run_id:'10', run_attempt:'2'};
+  for (const [result, build_run, build_attempt, expected] of [
+    ['success','10','2',true], ['failure','10','2',false], ['skipped','10','2',false],
+    ['success','9','2',false], ['success','10','1',false], ['success','','',false],
+  ]) {
+    assert.equal(vm.runInNewContext(condition,{github,needs:{package:{result,outputs:{build_run,build_attempt}}}}),expected);
+  }
+  assert.match(deploy, /environment:\n      name: gumchord-production\n      url: \$\{\{ needs.package.outputs.artifact_url \}\}/);
+  assert.match(deploy, /PACKAGE_SHA256: \$\{\{ needs.package.outputs.package_sha256 \}\}/);
+  assert.match(deploy, /artifact-ids: \$\{\{ needs.package.outputs.artifact_id \}\}/);
+  assert.match(deploy, /digest-mismatch: error/);
+  assert.doesNotMatch(deploy, /run-id:|github-token:|repository:|overwrite:|build-release\.py|go build|upload-artifact/);
+  const sequence = ['release-control.py verify-transfer', 'uses: actions/download-artifact@',
+    'release-control.py verify-package', 'secrets.OVH_DEPLOY_SSH_KEY', 'release-control.py deploy'];
+  const indices = sequence.map(key => deploy.indexOf(key));
+  assert.ok(indices.every((index, i) => index >= 0 && (i === 0 || index > indices[i - 1])));
+  assert.equal(deploy.match(/\$RUNNER_TEMP\/gumchord-approved\/gumchord-release.tgz/g)?.length, 2);
 });

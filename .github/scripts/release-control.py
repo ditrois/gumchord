@@ -6,10 +6,12 @@ owner/main source and explicit cutover, schema and writer confirmations agree.
 from contextlib import contextmanager
 import base64
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -226,26 +228,56 @@ def receiver_credentials(context):
         yield Receiver(host, key_path, host_path)
 
 
-def submit_release(candidate, package, receiver, recheck, sleep=time.sleep, monotonic=time.monotonic):
+def transfer_digest(context):
+    """Require the immutable package reference from this exact run and attempt."""
+    positive_id(context.get("ARTIFACT_ID"))
+    for actual, built in (("GITHUB_RUN_ID", "BUILD_RUN_ID"), ("GITHUB_RUN_ATTEMPT", "BUILD_RUN_ATTEMPT")):
+        require(positive_id(context.get(actual)) == positive_id(context.get(built)),
+                "Package is not from this workflow run and attempt")
+    digest = context.get("PACKAGE_SHA256")
+    require(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "Reviewed package checksum required")
+    return digest
+
+
+def verify_package(package, expected_digest):
+    require(isinstance(expected_digest, str) and re.fullmatch(r"[a-f0-9]{64}", expected_digest),
+            "Reviewed package checksum required")
+    limit = 100 * 1024 * 1024
+    try:
+        fd = os.open(package, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as error:
+        raise ValueError("Invalid release package") from error
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit, "Invalid release package")
+        hasher, count = hashlib.sha256(), 0
+        while chunk := stream.read(1024 * 1024):
+            count += len(chunk)
+            require(count <= limit, "Invalid release package size")
+            hasher.update(chunk)
+        require(count == info.st_size and hmac.compare_digest(hasher.hexdigest(), expected_digest),
+                "Package bytes do not match the reviewed checksum")
+
+
+def submit_release(candidate, package, expected_digest, receiver, recheck, sleep=time.sleep, monotonic=time.monotonic):
     """At most one upload. Only bounded status reads afterward; no rollback API."""
     commit_sha(candidate)
     package = Path(package)
-    require(not package.is_symlink() and package.is_file() and 0 < package.stat().st_size <= 100 * 1024 * 1024, "Invalid release package")
-    # The input is created in the same trusted job, not downloaded from PR CI.
-    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+    verify_package(package, expected_digest)
     recheck()
     first = coordinated_status(receiver, candidate, allow_unknown=True)
     if first == "recorded":
         raise ValueError("Candidate already recorded; inspect the live release separately, never replay")
     require(first == "absent", "Deployment already in flight; no replay authorized")
     recheck()
-    submitted = receiver.request("deploy", candidate, package=package, digest=digest)
+    verify_package(package, expected_digest)
+    submitted = receiver.request("deploy", candidate, package=package, digest=expected_digest)
     require(receipt_state(submitted, candidate) in ("inflight", "recorded"), "Unexpected submission response")
     deadline = monotonic() + 1800
     while monotonic() < deadline:
         state = coordinated_status(receiver, candidate)
         if state == "recorded":
-            return {"commit": candidate, "action": "receiver_completed", "sha256": digest}
+            return {"commit": candidate, "action": "receiver_completed", "sha256": expected_digest}
         sleep(5)
     raise ValueError("Deployment polling deadline reached; inspect receipt, do not resubmit")
 
@@ -253,20 +285,26 @@ def submit_release(candidate, package, receiver, recheck, sleep=time.sleep, mono
 def main(arguments=None, context=None):
     arguments = sys.argv[1:] if arguments is None else arguments
     context = os.environ if context is None else context
-    require(len(arguments) in (3, 4) and arguments[0] in ("select", "deploy"), "Expected select/deploy COMMIT CI_RUN_ID [PACKAGE]")
+    modes = {"select": 3, "verify-transfer": 3, "verify-package": 4, "deploy": 4}
+    require(bool(arguments) and modes.get(arguments[0]) == len(arguments),
+            "Expected select/verify-transfer/verify-package/deploy COMMIT CI_RUN_ID [PACKAGE]")
     mode, candidate, run_id = arguments[:3]
     validate_invocation(candidate, context)
+    positive_id(run_id)
+    digest = transfer_digest(context) if mode != "select" else None
+    if mode in ("verify-package", "deploy"):
+        verify_package(arguments[3], digest)
+    if mode in ("verify-transfer", "verify-package"):
+        return  # No GitHub client, credentials or SSH is needed for these checks.
     client = GitHub()
     recheck = lambda: select_candidate(client, candidate, run_id, context)
     selected = recheck()
     clean_checkout(candidate, ".")
     if mode == "select":
-        require(len(arguments) == 3, "Unexpected select argument")
         print(json.dumps(selected, sort_keys=True))
         return
-    require(len(arguments) == 4, "Release package required")
     with receiver_credentials(context) as receiver:
-        print(json.dumps(submit_release(candidate, arguments[3], receiver, recheck), sort_keys=True))
+        print(json.dumps(submit_release(candidate, arguments[3], digest, receiver, recheck), sort_keys=True))
 
 
 if __name__ == "__main__":

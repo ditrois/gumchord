@@ -1,5 +1,6 @@
 """Original synthetic fixtures only. No real token, host, API, SSH or application."""
 import copy
+import hashlib
 from contextlib import contextmanager, redirect_stdout
 import importlib.util
 import io
@@ -32,6 +33,9 @@ def fixture():
                "GITHUB_ACTOR_ID": "73281575", "GITHUB_ACTOR": "nyomanjyotisa", "GITHUB_TRIGGERING_ACTOR": "nyomanjyotisa",
                "CONFIRM_APPLICATION_CUTOVER": "true", "CONFIRM_SCHEMA_UPGRADE": "true", "CONFIRM_WRITER_COORDINATION": "true",
                "GITHUB_SHA": COMMIT, "GITHUB_WORKFLOW_SHA": COMMIT,
+               "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "3",
+               "ARTIFACT_ID": "9", "BUILD_RUN_ID": "7", "BUILD_RUN_ATTEMPT": "3",
+               "PACKAGE_SHA256": "e" * 64,
                "GITHUB_WORKFLOW_REF": "ditrois/gumchord-code/.github/workflows/deployment-preparation.yml@refs/heads/main"}
     return repo, run, jobs, context
 
@@ -210,9 +214,10 @@ class SubmissionTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.package = Path(self.temporary.name) / "release.tgz"
         self.package.write_bytes(b"synthetic package; fake receiver never executes it")
+        self.digest = hashlib.sha256(self.package.read_bytes()).hexdigest()
 
     def submit(self, receiver, recheck=lambda: None, **options):
-        return release.submit_release(COMMIT, self.package, receiver, recheck, sleep=lambda _: None, **options)
+        return release.submit_release(COMMIT, self.package, self.digest, receiver, recheck, sleep=lambda _: None, **options)
 
     def test_one_upload_only_after_two_fresh_checks_then_poll(self):
         receiver = FakeReceiver([receipt("unknown"), receipt("queued"), receipt("migrations"), receipt("active", True)])
@@ -222,6 +227,39 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual([call[0] for call in receiver.calls], ["status", "deploy", "status", "status"])
         self.assertEqual(result["action"], "receiver_completed")
         self.assertRegex(result["sha256"], r"^[a-f0-9]{64}$")
+        self.assertEqual(receiver.calls[1][2]["digest"], self.digest)
+        self.assertEqual(receiver.calls[1][2]["package"].read_bytes(), self.package.read_bytes())
+
+    def test_transfer_requires_id_run_attempt_and_checksum_before_download(self):
+        *_, context = fixture()
+        for change in [{"ARTIFACT_ID": ""}, {"ARTIFACT_ID": "9,10"}, {"ARTIFACT_ID": "0"},
+                       {"BUILD_RUN_ID": "10"}, {"BUILD_RUN_ATTEMPT": "2"},
+                       {"GITHUB_RUN_ID": None}, {"PACKAGE_SHA256": ""}, {"PACKAGE_SHA256": "F" * 64}]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                release.main(["verify-transfer", COMMIT, "42"], context | change)
+        with patch.object(release, "GitHub", side_effect=AssertionError("No API")), \
+                patch.object(release, "receiver_credentials", side_effect=AssertionError("No SSH")):
+            release.main(["verify-transfer", COMMIT, "42"], context)
+            release.main(["verify-package", COMMIT, "42", str(self.package)], context | {"PACKAGE_SHA256": self.digest})
+
+    def test_checksum_mismatch_stops_before_api_or_credentials(self):
+        *_, context = fixture()
+        with patch.object(release, "GitHub", side_effect=AssertionError("No API")), \
+                patch.object(release, "receiver_credentials", side_effect=AssertionError("No SSH")):
+            for mode in ("verify-package", "deploy"):
+                with self.assertRaisesRegex(ValueError, "reviewed checksum"):
+                    release.main([mode, COMMIT, "42", str(self.package)], context)
+
+    def test_modified_package_after_status_is_never_uploaded(self):
+        receiver = FakeReceiver([receipt("unknown")])
+        calls = []
+        def recheck():
+            calls.append(True)
+            if len(calls) == 2:
+                self.package.write_bytes(b"changed since approval")
+        with self.assertRaisesRegex(ValueError, "reviewed checksum"):
+            self.submit(receiver, recheck)
+        self.assertEqual([call[0] for call in receiver.calls], ["status"])
 
     def test_existing_receipt_never_replayed_or_claimed_current_live(self):
         receiver = FakeReceiver([receipt("active", True)])
@@ -304,6 +342,7 @@ class SubmissionTests(unittest.TestCase):
 
     def test_confirmed_cli_uses_fake_provenance_and_receiver_once(self):
         repo, run, jobs, context = fixture()
+        context["PACKAGE_SHA256"] = self.digest
         receiver = FakeReceiver([receipt("unknown"), receipt("queued"), receipt("active", True)])
         @contextmanager
         def credentials(_):
