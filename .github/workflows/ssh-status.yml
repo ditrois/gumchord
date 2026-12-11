@@ -1,0 +1,41 @@
+name: Read-only GumChord SSH status
+
+# Manual connectivity test only. Never unlock or invoke the deployment workflow.
+# The existing environment key is also restricted to status-only on the VPS.
+on:
+  workflow_dispatch:
+    inputs:
+      receipt_commit:
+        description: Existing receiver receipt SHA (not proof of the current live release)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gumchord-readonly-ssh-status
+  cancel-in-progress: false
+
+jobs:
+  status:
+    name: Read existing GumChord receiver status only
+    if: ${{ github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false && github.actor_id == '73281575' && github.actor == 'nyomanjyotisa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: gumchord-production
+    steps:
+      - name: Checkout exact main without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify current-main source then read one existing receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_COMMIT: ${{ inputs.receipt_commit }}
+          OVH_DEPLOY_HOST: ${{ vars.OVH_DEPLOY_HOST }}
+          OVH_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_DEPLOY_KNOWN_HOSTS }}
+          OVH_DEPLOY_SSH_KEY: ${{ secrets.OVH_DEPLOY_SSH_KEY }}
+        run: python3 .github/scripts/ssh-status.py
