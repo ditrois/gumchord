@@ -20,9 +20,13 @@ REPO = "ditrois/gumchord-code"
 WORKFLOW = ".github/workflows/auto-deploy.yml"
 
 
+class AutomaticReleaseError(ValueError):
+    """A diagnostic written using only static, non-secret text."""
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
-        raise ValueError("OIDC endpoint redirected")
+        raise AutomaticReleaseError("runner identity endpoint attempted a redirect")
 
 
 def validate_context(context, candidate, ci, event):
@@ -44,24 +48,44 @@ def validate_context(context, candidate, ci, event):
     return attempt
 
 
-def identity(context, mode, candidate, digest, ci):
-    parsed = urllib.parse.urlsplit(context["ACTIONS_ID_TOKEN_REQUEST_URL"])
-    release.require(parsed.scheme == "https" and parsed.username is None and parsed.password is None
-                    and parsed.port is None and not parsed.fragment
-                    and (parsed.hostname == "token.actions.githubusercontent.com" or
-                         re.fullmatch(r"pipelines[a-z0-9-]*\.actions\.githubusercontent\.com", parsed.hostname or ""))
-                    and ".." not in parsed.path and bool(parsed.query), "Untrusted runner OIDC endpoint")
+def token_request_url(endpoint, audience):
+    try:
+        parsed = urllib.parse.urlsplit(endpoint)
+        approved = (parsed.scheme == "https" and parsed.username is None and parsed.password is None
+                    and parsed.port in (None, 443) and not parsed.fragment
+                    and re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.actions\.githubusercontent\.com", parsed.hostname or ""))
+    except ValueError:
+        approved = False
+    if not approved:
+        raise AutomaticReleaseError("runner identity endpoint is not an approved GitHub Actions host")
     fields = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
-    release.require(not any(name == "audience" for name, _ in fields), "Unexpected existing audience")
+    if any(name == "audience" for name, _ in fields):
+        raise AutomaticReleaseError("runner identity endpoint already specifies an audience")
+    return parsed._replace(query=urllib.parse.urlencode([*fields, ("audience", audience)])).geturl()
+
+
+def identity(context, mode, candidate, digest, ci):
+    endpoint = context.get("ACTIONS_ID_TOKEN_REQUEST_URL")
+    secret = context.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not endpoint or not secret:
+        raise AutomaticReleaseError("GitHub runner did not provide OIDC credentials")
     audience = f"urn:ditrois:gumchord:auto:v1:{mode}:{candidate}:{digest}:{ci}"
-    url = parsed._replace(query=urllib.parse.urlencode([*fields, ("audience", audience)])).geturl()
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + context["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],
+    url = token_request_url(endpoint, audience)
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + secret,
                                                "Accept": "application/json"})
-    with urllib.request.build_opener(NoRedirect).open(req, timeout=15) as response:
-        data = json.loads(response.read(16385))
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(req, timeout=15) as response:
+            body = response.read(16385)
+        data = json.loads(body)
+    except AutomaticReleaseError:
+        raise
+    except (OSError, ValueError):
+        raise AutomaticReleaseError("GitHub runner identity request could not be completed") from None
+    if len(body) > 16384 or not isinstance(data, dict):
+        raise AutomaticReleaseError("GitHub runner returned an invalid OIDC response")
     token = data.get("value")
-    release.require(isinstance(token, str) and len(token) < 8192 and re.fullmatch(r"[\w.-]+", token, re.ASCII),
-                    "Invalid OIDC response")
+    if not isinstance(token, str) or len(token) >= 8192 or not re.fullmatch(r"(?:[A-Za-z0-9_-]+\.){2}[A-Za-z0-9_-]+", token):
+        raise AutomaticReleaseError("GitHub runner returned an invalid identity token")
     return token.encode("ascii") + b"\n"
 
 
@@ -86,6 +110,22 @@ class AutomaticReceiver(release.Receiver):
         if action == "deploy":
             return self.protected_request("deploy", candidate, digest, package)
         return super().request(action, candidate)
+
+    def transport_failure(self, result):
+        reasons = (
+            "unexpected network redirect", "invalid response size", "invalid JSON response", "invalid encoding",
+            "invalid JWT header", "unknown signing key", "invalid signing key", "invalid signature",
+            "invalid JWT claims", "untrusted workflow identity", "untrusted workflow subject", "invalid release run",
+            "expired or invalid workflow identity", "wrong or unsuccessful CI", "invalid CI attempt", "incomplete CI jobs",
+            "CI jobs did not all pass", "CI attempt changed", "main changed", "identity frame timeout",
+            "missing identity frame", "oversized identity frame", "command not allowed", "automatic deployment disabled",
+            "verification unavailable",
+        )
+        line = result.stderr.strip()
+        for reason in reasons:
+            if line == ("GumChord automatic release denied: " + reason).encode("ascii"):
+                raise AutomaticReleaseError("pinned server rejected the request: " + reason)
+        return super().transport_failure(result)
 
 
 def main(arguments, context):
@@ -113,19 +153,35 @@ def main(arguments, context):
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     release.verify_package(package, digest)
     print("Verified current main, CI attempt and release package; contacting the pinned receiver.", flush=True)
-    with release.receiver_credentials(context) as pinned:
-        receiver = AutomaticReceiver(pinned, context, ci)
-        if mode == "check":
-            result = receiver.protected_request("check", candidate, digest)
-            release.require(result == {"commit": candidate, "status": "auto_identity_verified", "uploaded": False},
-                            "Server identity probe did not verify")
-        else:
-            result = release.submit_release(candidate, package, digest, receiver, recheck)
-        print(json.dumps(result, sort_keys=True))
+    try:
+        with release.receiver_credentials(context) as pinned:
+            send(mode, candidate, digest, ci, context, pinned, package, recheck)
+    except AutomaticReleaseError:
+        raise
+    except ValueError as error:
+        if str(error) in ("Explicit deploy host required", "Scoped SSH credentials/known hosts required",
+                          "One explicit pinned host key required", "Host pin identity mismatch"):
+            raise AutomaticReleaseError("restricted SSH credentials or host pin are not available") from None
+        if str(error) == "Receiver refused or response uncertain; no upload retry":
+            raise AutomaticReleaseError("restricted SSH did not return a verified result; do not replay") from None
+        raise
+
+
+def send(mode, candidate, digest, ci, context, pinned, package, recheck):
+    receiver = AutomaticReceiver(pinned, context, ci)
+    if mode == "check":
+        result = receiver.protected_request("check", candidate, digest)
+        if result != {"commit": candidate, "status": "auto_identity_verified", "uploaded": False}:
+            raise AutomaticReleaseError("server identity probe did not verify")
+    else:
+        result = release.submit_release(candidate, package, digest, receiver, recheck)
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:], os.environ)
+    except AutomaticReleaseError as error:
+        raise SystemExit(f"Automatic GumChord release stopped: {error}.") from None
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         raise SystemExit("Automatic GumChord release refused or uncertain; inspect without replay.") from None

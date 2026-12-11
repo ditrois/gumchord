@@ -114,6 +114,20 @@ class ServerTest(unittest.TestCase):
 
 
 class ClientTest(unittest.TestCase):
+    def test_oidc_endpoint_only_accepts_https_github_actions_hosts(self):
+        self.assertEqual(client.token_request_url("https://pipelinesghubeus12.actions.githubusercontent.com/idtoken", "test:42"),
+                         "https://pipelinesghubeus12.actions.githubusercontent.com/idtoken?audience=test%3A42")
+        url = "https://token.actions.githubusercontent.com:443/idtoken?api-version=2.0"
+        self.assertEqual(client.token_request_url(url, "audience"), url + "&audience=audience")
+        for unsafe in ("http://token.actions.githubusercontent.com/idtoken",
+                       "https://token.actions.githubusercontent.com.bad.example",
+                       "https://token.actions.githubusercontent.com@another.example",
+                       "https://another.example/?host=token.actions.githubusercontent.com",
+                       "https://token.actions.githubusercontent.com:8080/idtoken",
+                       "https://token.actions.githubusercontent.com/idtoken?audience=elsewhere"):
+            with self.subTest(endpoint=unsafe), self.assertRaises(client.AutomaticReleaseError):
+                client.token_request_url(unsafe, "test:42")
+
     def test_trigger_must_match_push_run_attempt_and_checkout(self):
         context = {"GITHUB_REPOSITORY":gate.REPO,"GITHUB_REPOSITORY_ID":str(gate.REPO_ID),
                    "GITHUB_EVENT_NAME":"workflow_run","GITHUB_REF":"refs/heads/main","GITHUB_SHA":COMMIT,
