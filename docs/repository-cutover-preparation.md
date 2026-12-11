@@ -95,6 +95,47 @@ python3 -m unittest discover -s .github/scripts -p 'test_release_control.py' -v
 node --test .github/scripts/public-ci.test.mjs .github/scripts/repository-identity.test.mjs
 ```
 
+## Manual, read-only SSH connectivity check
+
+`ssh-status.yml` is separate from the locked deployment implementation. It has no
+push, PR, scheduled or workflow-run trigger. Only an owner-requested manual run on
+this repository's current `main` is eligible, and the existing
+`gumchord-production` environment still requires approval. The status-only SSH key
+and its server-side forced command must not be upgraded or replaced by this test.
+
+The helper verifies immutable public repository ID, owner, visibility, workflow
+source SHA/ref and latest main before creating temporary private credential files.
+It sends exactly one `status <40-character-lowercase-SHA>` command, with pinned
+host-key verification, no SSH config/agent/password fallback, forwarding or shell.
+GitHub reads use GET only. SSH subprocesses do not inherit GitHub tokens or the
+environment's private key. No package build, upload, migration, rollback or service
+command is exposed, and failures do not retry the connection automatically.
+
+After separate merge/run authorization:
+
+1. Merge the reviewed test workflow after green CI, then wait for current main CI.
+2. Request **Read-only GumChord SSH status** on `main`, supplying a known existing
+   receiver receipt's exact commit SHA from trusted operator evidence. No production
+   commit, host address or credentials are hardcoded in this public repository.
+3. Approve the environment as the configured owner. Do not add a PR branch to the
+   environment policy to test unmerged code. The helper refuses a superseded main.
+4. A pass proves authenticated access to that existing successful receipt, **not**
+   that its commit is currently live. Unknown, failed, mismatched or operator-review
+   receipts fail. Only a sanitized summary is logged; raw receipt/SSH diagnostics,
+   backup keys, journals and credentials are excluded. Temporary files are removed.
+
+GitHub may create an environment deployment **metadata record** for this read-only
+job. That is not an application deployment: inspect the server's actual release,
+uploads and receiver receipts when checking for production changes. Ordinary PR CI
+only tests synthetic API/SSH fixtures and never accesses this environment or VPS.
+Creating this PR is not permission to merge, dispatch, bypass approval, unlock
+deployment or change the environment/server. All three deployment locks remain
+byte-for-byte unchanged.
+
+```sh
+python3 -m unittest discover -s .github/scripts -p 'test_ssh_status.py' -v
+```
+
 ## Offline package contract
 
 After an explicitly authorized local build, package into a new disposable output
