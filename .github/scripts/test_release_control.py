@@ -31,6 +31,7 @@ def fixture():
     context = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
                "GITHUB_REPOSITORY_ID": "1489463633", "GITHUB_REPOSITORY": "ditrois/gumchord-code",
                "GITHUB_ACTOR_ID": "73281575", "GITHUB_ACTOR": "nyomanjyotisa", "GITHUB_TRIGGERING_ACTOR": "nyomanjyotisa",
+               "BUILD_ONLY": "false",
                "CONFIRM_APPLICATION_CUTOVER": "true", "CONFIRM_SCHEMA_UPGRADE": "true", "CONFIRM_WRITER_COORDINATION": "true",
                "GITHUB_SHA": COMMIT, "GITHUB_WORKFLOW_SHA": COMMIT,
                "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "3",
@@ -80,13 +81,44 @@ class ProvenanceTests(unittest.TestCase):
     def test_cli_refuses_missing_manual_authority_before_credentials_or_any_subprocess(self):
         with patch.object(release.subprocess, "run", side_effect=AssertionError("execution forbidden")), \
                 patch.object(release, "receiver_credentials", side_effect=AssertionError("credentials forbidden")):
-            with self.assertRaisesRegex(ValueError, "confirmations required"):
+            with self.assertRaisesRegex(ValueError, "mode required"):
                 release.main(["deploy", COMMIT, "42", "/not-read"], {})
         result = subprocess.run([sys.executable, "-B", str(Path(release.__file__)), "select", COMMIT, "42"],
                                 env={}, capture_output=True, text=True, timeout=5)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_build_only_checks_trusted_main_and_ci_without_deployment_confirmations(self):
+        repo, run, jobs, context = fixture()
+        context.update(BUILD_ONLY="true", CONFIRM_APPLICATION_CUTOVER="false",
+                       CONFIRM_SCHEMA_UPGRADE="false", CONFIRM_WRITER_COORDINATION="false")
+        client = FakeGitHub(repo, run, jobs)
+        out = io.StringIO()
+        with patch.object(release, "GitHub", return_value=client), patch.object(release, "clean_checkout") as clean, \
+                patch.object(release, "receiver_credentials", side_effect=AssertionError("No SSH")), redirect_stdout(out):
+            release.main(["select", COMMIT, "42"], context)
+        clean.assert_called_once_with(COMMIT, ".")
+        self.assertEqual(json.loads(out.getvalue())["commit"], COMMIT)
+        for change in [{"GITHUB_REF": "refs/heads/feature"}, {"GITHUB_ACTOR": "other"}, {"GITHUB_TRIGGERING_ACTOR": "other"},
+                       {"CONFIRM_APPLICATION_CUTOVER": "true"}, {"CONFIRM_SCHEMA_UPGRADE": "true"},
+                       {"CONFIRM_WRITER_COORDINATION": "true"}, {"BUILD_ONLY": None}, {"BUILD_ONLY": "TRUE"}]:
+            broken = FakeGitHub(repo, run, jobs)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                release.select_candidate(broken, COMMIT, "42", context | change)
+            self.assertEqual(broken.calls, [])
+
+    def test_build_only_refuses_all_upload_modes_before_file_api_or_credentials(self):
+        *_, context = fixture()
+        context.update(BUILD_ONLY="true", CONFIRM_APPLICATION_CUTOVER="false",
+                       CONFIRM_SCHEMA_UPGRADE="false", CONFIRM_WRITER_COORDINATION="false")
+        with patch.object(release, "GitHub", side_effect=AssertionError("No API")), \
+                patch.object(release, "receiver_credentials", side_effect=AssertionError("No SSH")), \
+                patch.object(release, "verify_package", side_effect=AssertionError("No package read")):
+            for args in (["verify-transfer", COMMIT, "42"], ["verify-package", COMMIT, "42", "/not-read"],
+                         ["deploy", COMMIT, "42", "/not-read"]):
+                with self.subTest(mode=args[0]), self.assertRaisesRegex(ValueError, "Build-only cannot"):
+                    release.main(args, context)
 
     def test_current_and_planned_public_identity(self):
         for name in ("gumchord-code", "gumchord"):

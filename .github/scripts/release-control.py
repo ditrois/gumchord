@@ -41,9 +41,16 @@ def positive_id(value):
 
 def validate_invocation(candidate, context):
     commit_sha(candidate)
-    require(all(context.get(name) == "true" for name in (
-        "CONFIRM_APPLICATION_CUTOVER", "CONFIRM_SCHEMA_UPGRADE", "CONFIRM_WRITER_COORDINATION")),
-        "Explicit cutover, schema and verified writer-coordination confirmations required")
+    build_only = context.get("BUILD_ONLY")
+    require(build_only in ("true", "false"), "Explicit build-only or release mode required")
+    confirmations = tuple(context.get(name) for name in (
+        "CONFIRM_APPLICATION_CUTOVER", "CONFIRM_SCHEMA_UPGRADE", "CONFIRM_WRITER_COORDINATION"))
+    if build_only == "true":
+        require(confirmations == ("false", "false", "false"),
+                "Build-only requires all deployment confirmations to be false")
+    else:
+        require(confirmations == ("true", "true", "true"),
+                "Explicit cutover, schema and verified writer-coordination confirmations required")
     repository = context.get("GITHUB_REPOSITORY")
     require(context.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and context.get("GITHUB_REF") == "refs/heads/main"
@@ -290,6 +297,8 @@ def main(arguments=None, context=None):
             "Expected select/verify-transfer/verify-package/deploy COMMIT CI_RUN_ID [PACKAGE]")
     mode, candidate, run_id = arguments[:3]
     validate_invocation(candidate, context)
+    require(mode == "select" or context.get("BUILD_ONLY") == "false",
+            "Build-only cannot verify for upload or access the receiver")
     positive_id(run_id)
     digest = transfer_digest(context) if mode != "select" else None
     if mode in ("verify-package", "deploy"):

@@ -55,15 +55,20 @@ test('activation candidate is manual owner/main-only with explicit cutover, sche
   const condition = executable.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1];
   assert.ok(condition);
   const good = {repository_id:'1489463633',event_name:'workflow_dispatch',ref:'refs/heads/main',actor_id:'73281575',actor:'nyomanjyotisa',event:{repository:{private:false}}};
-  const confirmed = {confirm_application_cutover:true,confirm_schema_upgrade:true,confirm_writer_coordination:true};
+  const confirmed = {build_only:false,confirm_application_cutover:true,confirm_schema_upgrade:true,confirm_writer_coordination:true};
+  const reviewOnly = {build_only:true,confirm_application_cutover:false,confirm_schema_upgrade:false,confirm_writer_coordination:false};
   assert.equal(vm.runInNewContext(condition,{github:good,inputs:confirmed}),true);
-  for(const name of Object.keys(confirmed)){
+  assert.equal(vm.runInNewContext(condition,{github:good,inputs:reviewOnly}),true);
+  assert.match(executable,/build_only:\n\s+description: [^\n]+\n\s+type: boolean\n\s+required: true\n\s+default: true/);
+  for(const name of Object.keys(confirmed).filter(name => name !== 'build_only')){
     assert.equal(vm.runInNewContext(condition,{github:good,inputs:{...confirmed,[name]:false}}),false);
+    assert.equal(vm.runInNewContext(condition,{github:good,inputs:{...reviewOnly,[name]:true}}),false);
     assert.match(executable,new RegExp(name+':\\n\\s+description: [^\\n]+\\n\\s+type: boolean\\n\\s+required: true\\n\\s+default: false'));
   }
   for(const change of [g=>{g.repository_id='1485844407';},g=>{g.event_name='push';},g=>{g.event_name='pull_request';},g=>{g.ref='refs/heads/feature';},g=>{g.actor_id='1';},g=>{g.actor='other';},g=>{g.event.repository.private=true;}]){
     const github=structuredClone(good);change(github);
     assert.equal(vm.runInNewContext(condition,{github,inputs:confirmed}),false);
+    assert.equal(vm.runInNewContext(condition,{github,inputs:reviewOnly}),false);
   }
   assert.match(executable, /runs-on: ubuntu-latest/);
   assert.match(executable, /cancel-in-progress: false/);
@@ -103,12 +108,18 @@ test('only the approved job can send the same package from this run and attempt'
   const condition = deploy.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1];
   assert.ok(condition);
   const github = {run_id:'10', run_attempt:'2'};
+  const inputs = {build_only:false,confirm_application_cutover:true,confirm_schema_upgrade:true,confirm_writer_coordination:true};
   for (const [result, build_run, build_attempt, expected] of [
     ['success','10','2',true], ['failure','10','2',false], ['skipped','10','2',false],
     ['success','9','2',false], ['success','10','1',false], ['success','','',false],
   ]) {
-    assert.equal(vm.runInNewContext(condition,{github,needs:{package:{result,outputs:{build_run,build_attempt}}}}),expected);
+    assert.equal(vm.runInNewContext(condition,{github,inputs,needs:{package:{result,outputs:{build_run,build_attempt}}}}),expected);
   }
+  const needs = {package:{result:'success',outputs:{build_run:'10',build_attempt:'2'}}};
+  assert.equal(vm.runInNewContext(condition,{github,needs,inputs:{...inputs,build_only:true}}),false);
+  assert.equal(vm.runInNewContext(condition,{github,needs,inputs:{...inputs,build_only:undefined}}),false);
+  for(const key of Object.keys(inputs).filter(key => key !== 'build_only'))
+    assert.equal(vm.runInNewContext(condition,{github,needs,inputs:{...inputs,[key]:false}}),false);
   assert.match(deploy, /environment:\n      name: gumchord-production\n      url: \$\{\{ needs.package.outputs.artifact_url \}\}/);
   assert.match(deploy, /PACKAGE_SHA256: \$\{\{ needs.package.outputs.package_sha256 \}\}/);
   assert.match(deploy, /artifact-ids: \$\{\{ needs.package.outputs.artifact_id \}\}/);

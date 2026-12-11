@@ -86,12 +86,22 @@ No such receiver/access change is installed by this PR. Do not merge or request
 a real deployment until these prerequisites and independent current-state checks
 have evidence and explicit approval. Green code CI is not production readiness.
 
+### Build-only package review
+
+Use the workflow's default **build_only** mode with all three deployment
+confirmations left false. It still needs the owner, the exact current public
+`main` commit and successful main CI. The build publishes a one-day artifact
+and displays the inner package checksum, but the upload job is skipped before
+the production environment can be requested. Do not approve, arm or run a
+deployment to collect this evidence. A build-only package is review evidence;
+it cannot be uploaded by rerunning or approving this workflow attempt.
+
 ### Proposed owner-approved release protocol
 
 The design follows the existing Seratus release pattern: rebuild verified source
 instead of consuming artifacts produced by a triggering or fork PR run.
 
-1. Require the configured owner and all three explicit confirmations, then accept
+1. Require the configured owner, `build_only=false` and all three explicit confirmations, then accept
    only a numeric CI run ID in a manual invocation on this public repository's
    exact current `main` commit. Require matching workflow ref/SHA and immutable
    repository ID, owner, current/planned name, public visibility and archive state.

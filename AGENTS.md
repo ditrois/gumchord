@@ -14,7 +14,9 @@ manual activation candidate; it is not permission to merge, dispatch or modify
 production. Candidate code must enforce owner-only main/source identity, explicit
 cutover/schema/writer confirmations, matching successful current-main CI, and a
 receiver coordination contract before upload. Defaults must deny execution.
-Build and checksum review happen without production credentials; the approved
+The default build-only mode keeps all deployment confirmations false and
+never queues the upload job. Build and checksum review happen without production
+credentials; the approved
 upload job must verify one immutable package from the same run and attempt,
 never rebuild it, and require the separate receiver approval for its digest.
 Preparation tests inject fake clients only and must not use production credentials.
