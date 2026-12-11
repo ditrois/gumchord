@@ -17,6 +17,7 @@ import tempfile
 
 MAX_MEMBERS = 500
 MAX_BYTES = 150 * 1024 * 1024
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 ASSET_SUFFIXES = {'.css', '.mjs', '.js', '.svg', '.png', '.jpg', '.webp', '.ico', '.woff2'}
 REQUIRED = {'public/assets/site.css', 'public/assets/site.mjs', 'public/assets/admin.mjs'}
 MIGRATION = re.compile(r'\d{4}_\d{2}_\d{2}_\d{6}_[a-z0-9_]+')
@@ -92,7 +93,7 @@ def build_release(*, binary, public, migrations, commit, output):
             info.mode = 0o755 if name == 'gumchord' else 0o644
             archive.addfile(info, io.BytesIO(data))
     compressed = gzip.compress(raw.getvalue(), mtime=0)
-    if len(compressed) > MAX_BYTES:
+    if len(compressed) > MAX_UPLOAD_BYTES:
         raise ValueError('Compressed release exceeds the upload bound')
     # Publish atomically without replacing any existing file or symlink.
     with tempfile.TemporaryDirectory(prefix='.gumchord-package-', dir=output.parent) as directory:
