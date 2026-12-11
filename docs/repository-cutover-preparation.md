@@ -34,16 +34,66 @@ production update; the independent monitor needs matching protection separately.
 
 ## What remains locked
 
-`deployment-preparation.yml` has only a manual trigger and a literal false job
-condition. It has no secrets, environment, checkout, server address, network
-command, upload, privileged reusable workflow or operational permission. Even
-removing its false condition would only run `exit 1`, not deploy anything.
-Public CI stays on hosted runners with read-only permissions.
+`deployment-preparation.yml` is an inactive implementation, not permission to
+release. It has only a manual trigger and three independent locks: a literal
+false job condition, first-step `exit 1`, and `PREPARATION_ONLY=True` in the helper.
+Changing a repository variable cannot unlock it. Removing only the job guard
+still stops at the first step; bypassing both workflow guards still stops in the
+CLI before environment/credentials, GitHub or SSH access.
 
-**Do not toggle the template to enable deployment.** A later authorized PR must
-implement and test complete trusted-main/CI provenance and receiver safeguards.
+The unreachable job defines a future `gumchord-production` environment and
+references a future repository/environment-specific `OVH_DEPLOY_SSH_KEY` plus
+`OVH_DEPLOY_HOST`/`OVH_DEPLOY_KNOWN_HOSTS` variables. This PR installs none of them,
+creates no environment and runs no workflow dispatch. Secrets are scoped only to
+the final unreachable receiver step, not the source build or public CI. The
+private legacy deployment job is independently locked; neither source is enabled.
+Public CI remains hosted, read-only and secret-free and runs fake-client tests.
+
+**Do not toggle this workflow to enable deployment.** A later separately approved
+PR and operational authorization must remove the locks, review the final main CI
+and receiver contract, establish protected access and execute controlled cutover.
 This preparation adds no auto-deploy, mirror, scheduled task, issue writer or
-production probe. The private deployment path remains unchanged.
+production probe. It does not deploy the independent monitor or change credentials.
+
+### Inactive release protocol
+
+The design follows the existing Seratus release pattern: rebuild verified source
+instead of consuming artifacts produced by a triggering or fork PR run.
+
+1. Accept only a numeric CI run ID in a manual invocation on this public repository's
+   exact current `main` commit. Require matching workflow ref/SHA and immutable
+   repository ID, owner, current/planned name, public visibility and archive state.
+2. Read the exact CI workflow ID/path and its latest attempt's complete job pages.
+   Require same-repository `push/main`, exact current commit and every job completed
+   successfully. Missing, duplicate, truncated, skipped, neutral, cancelled, failed,
+   fork or mismatched-attempt evidence stops the release. Build only the clean,
+   exact checkout with the pinned Go toolchain, without production credentials.
+3. Build the bounded deterministic receiver package outside the source tree. No
+   application startup, lifecycle command, migration, publication or test issue is
+   run by the workflow. The existing receiver owns controlled server-side migration,
+   backup and health handling during a future approved release.
+4. Immediately before submission, re-read repository/main/CI and request the
+   candidate's receipt through pinned, noninteractive SSH. Any existing in-flight,
+   uncertain, failed or operator/cleanup-pending receipt stops. A successful old
+   receipt is **not replayed** and is not claimed to prove the current live version.
+5. Recheck main/CI again, then submit at most once with the package SHA-256. Use the
+   existing restricted `status SHA` / `deploy SHA DIGEST` protocol and shared server
+   receive/activation locks, not a new server path or per-repository receiver.
+   Never bypass host-key checking, open a shell, restart services, invoke rollback,
+   replay migration or restore a database from the client.
+6. After submission, only bounded status reads are allowed. A lost/invalid response,
+   failure, interruption, cleanup flag or polling deadline requires operator review;
+   it never retries an upload. No cancel-in-progress during a release.
+
+The implementation is tested with synthetic API/SSH responses only. It does not
+prove live SSH compatibility, real staff browser flows, current production parity,
+or a deployed cross-repository integration. The candidate includes a fifteenth
+migration and unreleased application changes; it is not infrastructure-only.
+
+```sh
+python3 -m unittest discover -s .github/scripts -p 'test_release_control.py' -v
+node --test .github/scripts/public-ci.test.mjs .github/scripts/repository-identity.test.mjs
+```
 
 ## Offline package contract
 

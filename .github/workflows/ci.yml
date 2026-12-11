@@ -27,6 +27,8 @@ jobs:
         run: node --test .github/scripts/public-ci.test.mjs .github/scripts/repository-identity.test.mjs
       - name: Test offline release packaging with synthetic fixtures
         run: python3 -m unittest discover -s .github/scripts -p 'test_build_release.py' -v
+      - name: Test inactive deployment controls with fake GitHub and receiver
+        run: python3 -m unittest discover -s .github/scripts -p 'test_release_control.py' -v
       - name: Check formatting
         run: test -z "$(gofmt -l actions bootstrap commands database handlers middleware models routes services support tests main.go resources/resources.go)"
       - name: Verify dependencies

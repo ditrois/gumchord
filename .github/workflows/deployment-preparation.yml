@@ -1,19 +1,63 @@
 name: Inactive deployment preparation
 
-# Preparation only: no automatic trigger, production environment or credentials.
-# Enabling real deployment requires a separately reviewed and authorized PR.
+# Inactive implementation, not activation approval. Three independent locks:
+# literal-false job, first-step exit 1, release-control.py PREPARATION_ONLY=True.
+# No automatic trigger; no secrets/environment/receiver are installed by this PR.
 on:
   workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful same-repository main-push CI run (unused while locked)
+        type: string
+        required: true
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: gumchord-production-release
+  cancel-in-progress: false
 
 jobs:
   locked:
     name: Production deployment remains disabled
-    if: ${{ false && github.repository_id == '1489463633' }}
+    if: ${{ false && github.repository_id == '1489463633' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private == false }}
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 45
+    environment:
+      name: gumchord-production
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
     steps:
       - name: Refuse deployment even if the job guard is removed
         run: exit 1
+      - name: Checkout exact workflow main commit without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify source identity and complete current-main CI attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-control.py select "$CANDIDATE_SHA" "$CI_RUN_ID"
+      - name: Locked Go toolchain for the same tested source
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build and package outside source without production credentials
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/gumchord-release" .
+          python3 .github/scripts/build-release.py \
+            --binary "$RUNNER_TEMP/gumchord-release" --public public \
+            --migrations database/migrations/migrations.go \
+            --commit "$CANDIDATE_SHA" --output "$RUNNER_TEMP/gumchord-release.tgz"
+      - name: Recheck exact CI and main then use existing scoped receiver once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVH_DEPLOY_HOST: ${{ vars.OVH_DEPLOY_HOST }}
+          OVH_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_DEPLOY_KNOWN_HOSTS }}
+          OVH_DEPLOY_SSH_KEY: ${{ secrets.OVH_DEPLOY_SSH_KEY }}
+        run: python3 .github/scripts/release-control.py deploy "$CANDIDATE_SHA" "$CI_RUN_ID" "$RUNNER_TEMP/gumchord-release.tgz"
