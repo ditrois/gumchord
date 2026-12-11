@@ -137,6 +137,12 @@ func githubTaskFake(t *testing.T, c *laraveltest.Client, issues *[]map[string]an
 			t.Fatal("unexpected host")
 		}
 		var response any = map[string]any{}
+		if r.URL.Path != "/repositories/1485844407" && !strings.HasPrefix(r.URL.Path, "/repositories/1485844407/") {
+			t.Fatal("task request did not use the immutable private repository ID")
+		}
+		if r.Method == "GET" && r.URL.Path == "/repositories/1485844407" {
+			response = map[string]any{"id": 1485844407, "name": "gumchord", "full_name": "ditrois/gumchord", "private": true, "archived": false, "owner": map[string]string{"login": "ditrois"}}
+		}
 		if r.Method == "GET" && strings.Contains(r.URL.Path, "/labels/") {
 			response = map[string]string{"name": "AI task"}
 		}
