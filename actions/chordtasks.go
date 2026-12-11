@@ -166,7 +166,37 @@ func chordTaskPayload(task ChordTask, songs []chordTaskSong) map[string]any {
 	return payload
 }
 
+const chordRepositoryAPI = "https://api.github.com/repositories/1485844407"
+
+type chordRepository struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+	Private  *bool  `json:"private"`
+	Archived *bool  `json:"archived"`
+	Owner    struct {
+		Login string `json:"login"`
+	} `json:"owner"`
+}
+
+func (repo chordRepository) valid() bool {
+	return repo.ID == 1485844407 && repo.Private != nil && *repo.Private &&
+		repo.Archived != nil && !*repo.Archived && repo.Owner.Login == "ditrois" &&
+		(repo.Name == "gumchord" || repo.Name == "gumchord-private") && repo.FullName == "ditrois/"+repo.Name
+}
+
 func chordGitHub(ctx context.Context, method, path string, payload any, result any) error {
+	var repo chordRepository
+	if err := chordGitHubRequest(ctx, "GET", "", nil, &repo); err != nil {
+		return err
+	}
+	if !repo.valid() {
+		return fmt.Errorf("private issue repository identity mismatch; no operation authorized")
+	}
+	return chordGitHubRequest(ctx, method, "/"+path, payload, result)
+}
+
+func chordGitHubRequest(ctx context.Context, method, path string, payload any, result any) error {
 	var body io.Reader
 	if payload != nil {
 		b, err := json.Marshal(payload)
@@ -175,7 +205,7 @@ func chordGitHub(ctx context.Context, method, path string, payload any, result a
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://api.github.com/repos/ditrois/gumchord/"+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, chordRepositoryAPI+path, body)
 	if err != nil {
 		return err
 	}

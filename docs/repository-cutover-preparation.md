@@ -24,6 +24,14 @@ authorizes an issue operation. This helper is not wired into production: matchin
 enforcement in the actual Go client and independent monitor is still required
 before rename.
 
+The candidate Go task client now verifies the private tracker metadata before
+each API operation and addresses the tracker by immutable repository ID. It
+requires the exact ID, owner, allowed current/planned name, full name, explicit
+private visibility and non-archived state. Missing/changed metadata or redirects
+stop the operation without falling back to a name. Existing markers, previous-open
+and uncertain-POST guards are preserved. This is candidate code only, not a
+production update; the independent monitor needs matching protection separately.
+
 ## What remains locked
 
 `deployment-preparation.yml` has only a manual trigger and a literal false job
