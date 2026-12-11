@@ -1,0 +1,19 @@
+name: Inactive deployment preparation
+
+# Preparation only: no automatic trigger, production environment or credentials.
+# Enabling real deployment requires a separately reviewed and authorized PR.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  locked:
+    name: Production deployment remains disabled
+    if: ${{ false && github.repository_id == '1489463633' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Refuse deployment even if the job guard is removed
+        run: exit 1

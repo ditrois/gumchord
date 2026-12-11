@@ -9,6 +9,10 @@ databases, private reports, exports or third-party lyrics without permission.
 Run go test -race ./..., go vet ./..., npm test, offline SEO checker tests and
 the CGO-free build. Keep existing privacy, canonical and sitemap regressions.
 Do not create additional checkouts or worktrees; preserve local changes.
-Public CI must remain hosted, read-only and secret-free. Do not add deployment,
-operational schedules, production probes or issue writers. Private operations
-and production are outside this repository. Preserve existing copyright notices.
+Public CI must remain hosted, read-only and secret-free. An explicitly authorized
+offline packager and the hard-disabled deployment-preparation template are the
+only preparation exception; neither may contact production or use credentials.
+Do not enable deployment, add operational schedules, production probes or issue
+writers. Real deployment/source cutover requires separate approval and reviewed
+provenance/receiver safeguards. Private operations and production remain outside
+this preparation. Preserve existing copyright notices and private PR #91.
