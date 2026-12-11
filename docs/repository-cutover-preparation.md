@@ -64,6 +64,11 @@ wrong binaries and receiver-limit violations are refused. Existing outputs and
 symlinks are never replaced. The packager uses no credentials, database, network
 or external commands, and CI uploads no package.
 
+The receiver limits are separate: **150 MiB of uncompressed member payloads**,
+at most **500 members**, and **100 MiB for the compressed upload**. The packager
+checks both byte limits independently before publishing the local output. A
+package passing the archive inspector alone does not prove upload acceptance.
+
 ## Gates before any future cutover
 
 ### Local synthetic rehearsal

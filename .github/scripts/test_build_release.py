@@ -151,9 +151,17 @@ class ReleaseTests(unittest.TestCase):
             release.regular_bytes(self.binary)
 
     def test_oversized_compressed_output_is_not_published(self):
-        with patch.object(release.gzip, 'compress', return_value=b'x' * 2049), patch.object(release, 'MAX_BYTES', 2048), self.assertRaises(ValueError):
+        self.assertEqual(release.MAX_UPLOAD_BYTES, 100 * 1024 * 1024)
+        self.assertEqual(release.MAX_BYTES, 150 * 1024 * 1024)
+        with patch.object(release.gzip, 'compress', return_value=b'x' * 1025), patch.object(release, 'MAX_UPLOAD_BYTES', 1024), self.assertRaises(ValueError):
             self.build()
         self.assertFalse(self.output.exists())
+
+    def test_compressed_upload_bound_is_independent_from_uncompressed_input_bound(self):
+        with patch.object(release.gzip, 'compress', return_value=b'x' * 1024), patch.object(release, 'MAX_UPLOAD_BYTES', 1024):
+            report = self.build()
+        self.assertEqual(report['bytes'], 1024)
+        self.assertEqual(self.output.read_bytes(), b'x' * 1024)
 
 
 if __name__ == '__main__':
