@@ -1,0 +1,72 @@
+name: GumChord automatic main release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+# Use the same lock as manual releases. Never cancel an activation in progress.
+concurrency:
+  group: gumchord-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.repository_id == '1489463633' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.workflow_id == 446513658 &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.status == 'completed' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.id == 1489463633 &&
+      github.sha == github.event.workflow_run.head_sha &&
+      github.run_attempt == '1' &&
+      (vars.GUMCHORD_AUTO_DEPLOY_MODE == 'check' || vars.GUMCHORD_AUTO_DEPLOY_MODE == 'deploy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: gumchord-auto-production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      CANDIDATE: ${{ github.event.workflow_run.head_sha }}
+      CI_RUN_ID: ${{ github.event.workflow_run.id }}
+      AUTO_MODE: ${{ vars.GUMCHORD_AUTO_DEPLOY_MODE }}
+    steps:
+      - name: Checkout the verified main CI commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Verify full triggering CI attempt and current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/auto-release.py select "$CANDIDATE" "$CI_RUN_ID"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build from reviewed main without application credentials
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/gumchord-auto" .
+          python3 .github/scripts/build-release.py --binary "$RUNNER_TEMP/gumchord-auto" --public public \
+            --migrations database/migrations/migrations.go --commit "$CANDIDATE" --output "$RUNNER_TEMP/gumchord-auto.tgz"
+      - name: Submit once or verify only through signed, restricted SSH
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVH_DEPLOY_HOST: ${{ vars.OVH_DEPLOY_HOST }}
+          OVH_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_DEPLOY_KNOWN_HOSTS }}
+          OVH_DEPLOY_SSH_KEY: ${{ secrets.OVH_DEPLOY_SSH_KEY }}
+        run: |
+          [[ "$AUTO_MODE" == check || "$AUTO_MODE" == deploy ]]
+          python3 .github/scripts/auto-release.py "$AUTO_MODE" "$CANDIDATE" "$CI_RUN_ID" "$RUNNER_TEMP/gumchord-auto.tgz"
