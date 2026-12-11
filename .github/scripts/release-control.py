@@ -216,8 +216,12 @@ class Receiver:
                                     env=child_environment(), timeout=timeout, check=False)
         except (OSError, subprocess.TimeoutExpired):
             raise ValueError("Receiver response uncertain; inspect receipt before any future action") from None
-        require(result.returncode == 0 and len(result.stdout) <= 65536, "Receiver refused or response uncertain; no upload retry")
+        if result.returncode != 0 or len(result.stdout) > 65536:
+            raise ValueError(self.transport_failure(result))
         return json.loads(result.stdout)
+
+    def transport_failure(self, _result):
+        return "Receiver refused or response uncertain; no upload retry"
 
 
 @contextmanager

@@ -84,16 +84,19 @@ def validate_claims(claims, mode, commit, digest, ci, now):
         "ref": "refs/heads/main", "workflow_ref": WORKFLOW, "workflow_sha": commit, "sha": commit,
         "environment": ENVIRONMENT, "runner_environment": "github-hosted", "run_attempt": "1",
     }
-    require(all(claims.get(key) == expected[key] for key in expected), "untrusted workflow identity")
+    # Return only names of mismatched fields, never JWT values.
+    mismatches = [key for key in expected if claims.get(key) != expected[key]]
+    require(not mismatches, "untrusted workflow identity:" + ",".join(mismatches))
     require(claims.get("sub") in (
         f"repo:{REPO}:environment:{ENVIRONMENT}",
         f"repo:ditrois@{OWNER_ID}/gumchord-code@{REPO_ID}:environment:{ENVIRONMENT}",
     ), "untrusted workflow subject")
     require(re.fullmatch(r"[1-9][0-9]{0,19}", str(claims.get("run_id", ""))) is not None, "invalid release run")
     iat, nbf, exp = (claims.get(key) for key in ("iat", "nbf", "exp"))
-    require(all(type(value) is int for value in (iat, nbf, exp)) and
-            iat - 30 <= nbf <= iat + 30 and iat <= now + 30 and nbf <= now + 30 and
-            now < exp and 0 < exp - iat <= 600, "expired or invalid workflow identity")
+    # GitHub can backdate nbf. It is a separate bound, not the issue time.
+    require(all(type(value) is int for value in (iat, nbf, exp)) and iat <= now + 30 and
+            nbf <= now + 30 and nbf < exp and now < exp and 0 < exp - iat <= 600,
+            "expired or invalid workflow identity")
 
 
 def validate_main_ci(commit, ci, read=read_json):

@@ -25,7 +25,7 @@ CLAIMS = {
     "repository_owner_id": str(gate.OWNER_ID), "repository_visibility": "public", "event_name": "workflow_run",
     "ref": "refs/heads/main", "workflow_ref": gate.WORKFLOW, "workflow_sha": COMMIT, "sha": COMMIT,
     "environment": gate.ENVIRONMENT, "runner_environment": "github-hosted", "run_attempt": "1", "run_id": "234",
-    "sub": f"repo:{gate.REPO}:environment:{gate.ENVIRONMENT}", "iat": NOW - 5, "nbf": NOW - 5, "exp": NOW + 180,
+    "sub": f"repo:{gate.REPO}:environment:{gate.ENVIRONMENT}", "iat": NOW - 5, "nbf": NOW - 605, "exp": NOW + 180,
 }
 
 
@@ -41,6 +41,9 @@ class ServerTest(unittest.TestCase):
                      ("check", COMMIT, DIGEST, "999", NOW), ("check", COMMIT, DIGEST, CI, NOW + 180)):
             with self.assertRaises(gate.Denied):
                 gate.validate_claims(CLAIMS, *args)
+        for time_fields in ({"nbf": NOW + 31}, {"iat": NOW + 31}, {"exp": NOW + 601}):
+            with self.assertRaises(gate.Denied):
+                gate.validate_claims(dict(CLAIMS, **time_fields), "check", COMMIT, DIGEST, CI, NOW)
 
     def test_probes_never_submit_and_disabled_deploy_never_reads_a_token(self):
         with patch.object(gate, "execute") as execute, patch.object(gate, "enabled", return_value=False), \
@@ -114,6 +117,20 @@ class ServerTest(unittest.TestCase):
 
 
 class ClientTest(unittest.TestCase):
+    def test_oidc_endpoint_only_accepts_https_github_actions_hosts(self):
+        self.assertEqual(client.token_request_url("https://pipelinesghubeus12.actions.githubusercontent.com/idtoken", "test:42"),
+                         "https://pipelinesghubeus12.actions.githubusercontent.com/idtoken?audience=test%3A42")
+        url = "https://token.actions.githubusercontent.com:443/idtoken?api-version=2.0"
+        self.assertEqual(client.token_request_url(url, "audience"), url + "&audience=audience")
+        for unsafe in ("http://token.actions.githubusercontent.com/idtoken",
+                       "https://token.actions.githubusercontent.com.bad.example",
+                       "https://token.actions.githubusercontent.com@another.example",
+                       "https://another.example/?host=token.actions.githubusercontent.com",
+                       "https://token.actions.githubusercontent.com:8080/idtoken",
+                       "https://token.actions.githubusercontent.com/idtoken?audience=elsewhere"):
+            with self.subTest(endpoint=unsafe), self.assertRaises(client.AutomaticReleaseError):
+                client.token_request_url(unsafe, "test:42")
+
     def test_trigger_must_match_push_run_attempt_and_checkout(self):
         context = {"GITHUB_REPOSITORY":gate.REPO,"GITHUB_REPOSITORY_ID":str(gate.REPO_ID),
                    "GITHUB_EVENT_NAME":"workflow_run","GITHUB_REF":"refs/heads/main","GITHUB_SHA":COMMIT,
