@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location("release_control", Path(__file__).
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
-REPO = "ditrois/gumchord-code"
+CODE_NAMES = frozenset(("ditrois/gumchord-code", "ditrois/gumchord"))
 WORKFLOW = ".github/workflows/auto-deploy.yml"
 
 
@@ -32,10 +32,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def validate_context(context, candidate, ci, event):
     release.commit_sha(candidate)
     run_id = release.positive_id(ci)
-    required = {"GITHUB_REPOSITORY": REPO, "GITHUB_REPOSITORY_ID": str(release.CODE_ID),
+    repository = context.get("GITHUB_REPOSITORY")
+    release.require(repository in CODE_NAMES, "Untrusted automatic repository")
+    required = {"GITHUB_REPOSITORY_ID": str(release.CODE_ID),
                 "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_REF": "refs/heads/main",
                 "GITHUB_SHA": candidate, "GITHUB_RUN_ATTEMPT": "1", "GITHUB_WORKFLOW_SHA": candidate,
-                "GITHUB_WORKFLOW_REF": f"{REPO}/{WORKFLOW}@refs/heads/main"}
+                "GITHUB_WORKFLOW_REF": f"{repository}/{WORKFLOW}@refs/heads/main"}
     release.require(all(context.get(k) == v for k, v in required.items()), "Untrusted automatic invocation")
     run = event.get("workflow_run", {})
     release.require(run.get("id") == run_id and run.get("head_sha") == candidate and run.get("event") == "push"

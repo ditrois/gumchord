@@ -158,6 +158,10 @@ test('unexpected issue responses demand inspection instead of a blind retry', as
 test('the retired CLI retains paginated reads but exposes no POST writer', () => {
   const calls = []; const cli = githubCLI((command, args, options) => {
     calls.push({command, args, options});
+    if (args[1] === 'repositories/1485844407') return JSON.stringify({
+      id: 1485844407, name: 'gumchord-private', full_name: REPOSITORY,
+      private: true, archived: false, owner: {login: 'ditrois'},
+    });
     if (args.includes('--slurp')) return JSON.stringify([[{...issue('2026-12-06')}], [issue('2026-12-07', 'closed')]]);
     if (args.includes('--silent')) return '';
     return JSON.stringify(issue());
@@ -165,7 +169,20 @@ test('the retired CLI retains paginated reads but exposes no POST writer', () =>
   assert.equal(cli.listIssues().length, 2); cli.checkAssignee();
   assert.equal(cli.createIssue,undefined);
   for (const call of calls) { assert.equal(call.command, 'gh'); assert.equal(call.options.shell, undefined); }
-  assert.ok(calls[0].args.includes(`repos/${REPOSITORY}/issues?state=all&per_page=100`));
+  assert.deepEqual(calls.map(call => call.args[1]), [
+    'repositories/1485844407', 'repositories/1485844407/issues?state=all&per_page=100',
+    'repositories/1485844407', `repositories/1485844407/assignees/${ASSIGNEE}`,
+  ]);
+});
+test('the preview refuses public tracker metadata before any issue read', () => {
+  const calls = [];
+  const cli = githubCLI((_, args) => {
+    calls.push(args[1]);
+    return JSON.stringify({id: 1489463633, full_name: 'ditrois/gumchord', name: 'gumchord',
+      private: false, archived: false, owner: {login: 'ditrois'}});
+  });
+  assert.throws(() => cli.listIssues(), /identity or visibility mismatch/);
+  assert.deepEqual(calls, ['repositories/1485844407']);
 });
 test('forks and non-main refs cannot create production tasks', async () => {
   await assert.rejects(main({GITHUB_REPOSITORY: 'other/repo'}), /Unexpected repository/);

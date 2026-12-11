@@ -10,7 +10,7 @@ Saat issue dibuat, sitemap memuat **{{PUBLISHED_COUNT}} lagu terbit**. Angka ini
 
 1. Buka [Studio lagu](https://gumchord.com/admin/songs) dan [Studio artis](https://gumchord.com/admin/artists).
 2. Pilih hingga {{MAX_SONGS}} lagu baru; prioritaskan lagu Bali yang relevan. Periksa [katalog terbit](https://gumchord.com/chord), draft di Studio, serta issue batch sebelumnya agar pekerjaan dan halaman tidak duplikat. Jangan menerbitkan ulang lagu lama sebagai lagu baru.
-3. Ikuti [aturan editorial GumChord](https://github.com/ditrois/gumchord/blob/main/EDITORIAL_RULES.md). Mulai sebagai draft, lakukan review, lalu pilih Ready to Publish. Status ini tetap privat sebelum jadwal aktif atau tindakan manual menerbitkannya.
+3. Ikuti [aturan editorial GumChord](https://github.com/ditrois/gumchord-private/blob/main/EDITORIAL_RULES.md). Mulai sebagai draft, lakukan review, lalu pilih Ready to Publish. Status ini tetap privat sebelum jadwal aktif atau tindakan manual menerbitkannya.
 4. **Persetujuan jadwal otomatis 8 Desember 2026 berlaku untuk lagu Ready yang telah selesai direview:** maksimal 50 per hari WITA, dipilih acak oleh server. Jangan memublikasikan batch secara manual dari issue ini. Di luar jadwal tersebut tetap diperlukan persetujuan eksplisit pengguna untuk daftar/batch. Lihat [jadwal dan tombol jeda](https://gumchord.com/admin/publications).
 
 ## Standar setiap lagu
