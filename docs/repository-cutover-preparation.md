@@ -66,6 +66,32 @@ or external commands, and CI uploads no package.
 
 ## Gates before any future cutover
 
+### Local synthetic rehearsal
+
+`go test -race ./database/migrations -run TestCutover -count=10` exercises the
+registered migrator against new temporary SQLite files, without booting the
+application, loading environment files, calling integrations or using live data:
+
+- Build the reviewed 14-migration baseline and seed original catalogue/admin,
+  draft and publication-history fixtures.
+- Create a consistent pre-upgrade SQLite backup, apply the fifteenth migration,
+  then prove repeated migration calls apply nothing further.
+- Open the backup independently, verify the old schema/content, and upgrade that
+  restored copy successfully. No production database is restored or overwritten.
+- Inject a failure after schema changes and verify transactional rollback removes
+  the new schema and receipt before a successful retry.
+- Run two migrators on separate connections to the same temporary database and
+  require exactly one application, one receipt and unchanged existing content.
+- Check SQLite integrity, foreign keys, original fixture fingerprints, empty task
+  tables and default-denied chord-submission permissions.
+
+These tests cover synthetic schema behavior only. They do not verify a real
+offsite backup, production data compatibility, receiver/deployment locking,
+staff login, operational timing or an application rollback after new writes.
+The production-copy and deployment gates below remain unverified and locked.
+
+### Remaining operational gates
+
 - [ ] Compare the actual live application with the reviewed public candidate;
   different clean-export commit hashes do not establish code equivalence.
 - [ ] Resolve schema compatibility: the inspected live baseline has **14**

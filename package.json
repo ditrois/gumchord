@@ -1,1 +1,1 @@
-{"name":"gumchord","private":true,"type":"module","scripts":{"test":"node --test tests/js/*.test.mjs"},"engines":{"node":">=20"}}
+{"name":"gumchord","private":true,"type":"module","scripts":{"test":"node --test --test-concurrency=1 tests/js/*.test.mjs"},"engines":{"node":">=20"}}
