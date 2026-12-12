@@ -27,6 +27,7 @@ type Page struct {
 	Editing                                               bool
 	Stage                                                 string
 	Sort                                                  string
+	ChordReference                                        string
 	Today                                                 string
 }
 type SongRow struct {
@@ -106,6 +107,9 @@ func PageLinks(p *Page, path string, page int) {
 		}
 		if p.Sort != "" {
 			v.Set("sort", p.Sort)
+		}
+		if p.ChordReference != "" {
+			v.Set("chord_reference", p.ChordReference)
 		}
 		v.Set("page", strconv.Itoa(n))
 		return path + "?" + v.Encode()
