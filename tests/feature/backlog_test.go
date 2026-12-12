@@ -154,6 +154,75 @@ func TestBacklogFiltersSearchAndPaginationKeepTheStage(t *testing.T) {
 	}
 }
 
+func TestBacklogFiltersChordReferencesAlongsideSearchAndStage(t *testing.T) {
+	c := tests.New(t)
+	u := adminUser(c)
+	ctx := auth.WithUser(c.Context(), &u)
+	ids := map[string]int64{}
+	for i, title := range []string{"Reference Pending", "Reference Missing", "Reference Whitespace", "Reference Working", "Other Pending"} {
+		ref := "https://example.com/original-chord"
+		if title == "Reference Missing" || title == "Reference Whitespace" {
+			ref = ""
+		}
+		id, _, err := actions.AddBacklogSong(ctx, actions.BacklogInput{Language: "Inggris", Artist: "Filter Artist", Title: title, YouTubeURL: fmt.Sprintf("https://youtu.be/Video%06d", i), ChordReferenceURL: ref})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[title] = id
+	}
+	if _, err := db.Exec(ctx, "update songs set chord_reference_url=? where id=?", " \t\n ", ids["Reference Whitespace"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "update songs set chordpro='[C]Original test phrase' where id=?", ids["Reference Working"]); err != nil {
+		t.Fatal(err)
+	}
+	c.ActingAs(&u).Get("/admin/backlog?q=Reference&stage=pending&sort=views&chord_reference=with").AssertOK().AssertViewHas("Total", 1).AssertSee("Reference Pending").AssertDontSee("Reference Missing").AssertDontSee("Reference Whitespace").AssertDontSee("Reference Working").AssertDontSee("Other Pending").AssertSeeHTML(`<option value="with" selected>`)
+	c.ActingAs(&u).Get("/admin/backlog?q=Reference&stage=pending&chord_reference=without").AssertOK().AssertViewHas("Total", 2).AssertSee("Reference Missing").AssertSee("Reference Whitespace").AssertDontSee("Reference Pending").AssertDontSee("Reference Working").AssertSeeHTML(`<option value="without" selected>`)
+	c.ActingAs(&u).Get("/admin/backlog?q=Reference&stage=working&chord_reference=with").AssertOK().AssertViewHas("Total", 1).AssertSee("Reference Working").AssertDontSee("Reference Pending")
+	c.ActingAs(&u).Get("/admin/backlog?q=Reference&stage=all").AssertOK().AssertViewHas("Total", 4).AssertSee("Reference Pending").AssertSee("Reference Missing").AssertSee("Reference Working").AssertSeeHTML(`<option value="" selected>Semua referensi chord</option>`)
+	c.ActingAs(&u).Get("/admin/backlog?q=Reference&stage=working&chord_reference=without").AssertOK().AssertViewHas("Total", 0).AssertSee("Belum ada lagu untuk filter ini")
+	c.AssertDatabaseHas("songs", db.Values{"id": ids["Reference Pending"], "chord_reference_url": "https://example.com/original-chord", "revision": 1, "status": "draft"})
+}
+
+func TestBacklogChordReferencePaginationPreservesAllFiltersAndViewOrder(t *testing.T) {
+	c := tests.New(t)
+	u := adminUser(c)
+	ctx := auth.WithUser(c.Context(), &u)
+	for _, reference := range []string{"with", "without"} {
+		for i := range 26 {
+			ref := ""
+			if reference == "with" {
+				ref = "https://example.com/original-chord"
+			}
+			video := fmt.Sprintf("https://youtu.be/Video%06d", i)
+			id, _, err := actions.AddBacklogSong(ctx, actions.BacklogInput{Language: "Inggris", Artist: "Pagination Artist", Title: fmt.Sprintf("Queue %s %02d", reference, i), YouTubeURL: video, ChordReferenceURL: ref})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := actions.RecordYouTubeSnapshot(ctx, id, actions.YouTubeSnapshotInput{YouTubeURL: video, ViewsDisplay: fmt.Sprint(100 - i), CapturedOn: "2026-12-08"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, reference := range []string{"with", "without"} {
+		path := "/admin/backlog?q=Queue&stage=pending&sort=views&chord_reference=" + reference
+		c.ActingAs(&u).Get(path).AssertOK().AssertViewHas("Total", 26).AssertSee("Queue " + reference + " 00").AssertDontSee("Queue " + reference + " 25").AssertSeeHTML(`href="/admin/backlog?chord_reference=` + reference + `&amp;page=2&amp;q=Queue&amp;sort=views&amp;stage=pending"`)
+		c.ActingAs(&u).Get(path + "&page=2").AssertOK().AssertSee("Queue " + reference + " 25").AssertDontSee("Queue " + reference + " 00").AssertSeeHTML(`href="/admin/backlog?chord_reference=` + reference + `&amp;page=1&amp;q=Queue&amp;sort=views&amp;stage=pending"`)
+	}
+}
+
+func TestBacklogChordReferenceFilterRequiresAdminAndRejectsInvalidValues(t *testing.T) {
+	c := tests.New(t)
+	path := "/admin/backlog?chord_reference=with"
+	c.Get(path).AssertRedirect("/admin/login")
+	u := c.Create(factories.User)
+	c.ActingAs(&u).Get(path).AssertForbidden()
+	u = adminUser(c)
+	for _, value := range []string{"invalid", "WITH", "with,without"} {
+		c.ActingAs(&u).Get("/admin/backlog?chord_reference=" + url.QueryEscape(value)).AssertStatus(400)
+	}
+}
+
 func TestBacklogEscapesNamesAndAllocatesDistinctSlugs(t *testing.T) {
 	c := tests.New(t)
 	u := adminUser(c)

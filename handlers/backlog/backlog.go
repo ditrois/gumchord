@@ -44,6 +44,16 @@ func Index(r *web.Request) *web.Response {
 	default:
 		return web.Abort(400)
 	}
+	chordReference := r.URL.Query().Get("chord_reference")
+	switch chordReference {
+	case "":
+	case "with":
+		where += " and trim(s.chord_reference_url, char(9,10,11,12,13,32))<>''"
+	case "without":
+		where += " and trim(s.chord_reference_url, char(9,10,11,12,13,32))=''"
+	default:
+		return web.Abort(400)
+	}
 	args := []any{}
 	if q != "" {
 		pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
@@ -74,7 +84,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	p := admin.Page{Title: "Antrean lagu — GumChord", Active: "backlog", Query: q, Stage: stage, Songs: rows, Artists: artists, Total: total, Sort: sort, Today: date.Now(r).In(time.FixedZone("WITA", 8*60*60)).Format(time.DateOnly)}
+	p := admin.Page{Title: "Antrean lagu — GumChord", Active: "backlog", Query: q, Stage: stage, Songs: rows, Artists: artists, Total: total, Sort: sort, ChordReference: chordReference, Today: date.Now(r).In(time.FixedZone("WITA", 8*60*60)).Format(time.DateOnly)}
 	admin.PageLinks(&p, "/admin/backlog", page)
 	return admin.Render("backlog", p)
 }
