@@ -150,7 +150,6 @@ func publicationCandidatePage(ctx context.Context, includePending bool, page int
 			reviewBlocked[raw.SongID] = true
 		}
 	}
-	validators := map[[3]bool]validation.Validator{}
 	eligible := []publicationSong{}
 	blocked := []PublicationBlock{}
 	for _, s := range rows {
@@ -163,13 +162,7 @@ func publicationCandidatePage(ctx context.Context, includePending bool, page int
 		if reviewBlocked[s.ID] {
 			reason = "Latest raw material needs review before publication."
 		} else {
-			key := [3]bool{s.Reviewer != "", s.ReviewedOn != "", s.ReleaseYear != 0}
-			validator, ok := validators[key]
-			if !ok {
-				validator = validation.Validator{Rules: s.SongChanges.rules(true)}
-				validators[key] = validator
-			}
-			reason, err = publicationContentReason(ctx, s, validator)
+			reason, err = publicationContentReason(ctx, s, true)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -197,7 +190,7 @@ func publicationReason(ctx context.Context, s publicationSong) (string, error) {
 		}
 		return "", err
 	}
-	reason, err := publicationContentReason(ctx, s, validation.Validator{})
+	reason, err := publicationContentReason(ctx, s, false)
 	if err != nil || reason != "" {
 		return reason, err
 	}
@@ -211,7 +204,8 @@ func publicationReason(ctx context.Context, s publicationSong) (string, error) {
 	return "", nil
 }
 
-func publicationContentReason(ctx context.Context, s publicationSong, validator validation.Validator) (string, error) {
+func publicationContentReason(ctx context.Context, s publicationSong, knownArtists bool) (string, error) {
+	validator := validation.Validator{Rules: s.SongChanges.rules(knownArtists)}
 	fields, err := validator.Validate(ctx, validation.Input{Target: &s.SongChanges})
 	if err != nil {
 		return "", err

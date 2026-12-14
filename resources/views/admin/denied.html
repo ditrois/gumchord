@@ -1,0 +1,4 @@
+{{template "admin.layout" .}}
+{{define "admin-content"}}
+<section class="login-panel"><div class="eyebrow">AKSES STUDIO</div><h1>Akun admin diperlukan</h1><p>Akun yang sedang masuk tidak memiliki akses admin.</p><p><a class="button dark-button" href="/admin/login">Masuk dengan akun Studio</a></p>{{with user}}{{if .CanSubmitChords}}<p><a href="/tugas-buat-chord">Buka tugas buat chord →</a></p>{{end}}{{end}}</section>
+{{end}}

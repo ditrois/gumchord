@@ -25,6 +25,9 @@ type AdminOnly struct{}
 
 func (AdminOnly) Handle(r *web.Request, next web.Next) *web.Response {
 	if err := auth.Authorize(r, models.ManageCatalogue()); err != nil {
+		if r.Method == "GET" && !r.ExpectsJSON() {
+			return web.View("admin.denied", struct{ Title, Active string }{"Akses Studio — GumChord", ""}).WithStatus(403)
+		}
 		return web.Fail(err)
 	}
 	return next(r)

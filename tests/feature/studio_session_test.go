@@ -60,6 +60,7 @@ func TestVisitorCanSignIntoStudioWithoutRedirectingIntoForbiddenPage(t *testing.
 	c := tests.New(t)
 	visitor := c.Create(factories.User)
 	admin := adminUser(c)
+	c.ActingAs(&visitor).Get("/admin/songs").AssertForbidden().AssertSee("Akun admin diperlukan").AssertSeeHTML(`href="/admin/login"`).AssertDontSee("Tambah lagu")
 	c.ActingAs(&visitor).Get("/admin/login").AssertOK().AssertSee("Email admin")
 	c.ActingAs(&visitor).Post("/admin/login", url.Values{"email": {admin.Email}, "password": {"password"}}).AssertRedirect("/admin")
 	c.NewBrowser().Get("/admin/songs").AssertRedirect("/admin/login")
