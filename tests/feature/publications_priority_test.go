@@ -203,20 +203,38 @@ func TestPublicationPriorityAssignmentFailureRollsBackEverySlot(t *testing.T) {
 	}
 }
 
-func TestPublicationShortPoolReducesQuotaWithoutFillingFromOtherPool(t *testing.T) {
-	c := publicationFixture(t, 60)
-	if _, err := db.Exec(c.Context(), "update songs set chord_reference_url='' where slug<>'schedule-1'"); err != nil {
-		t.Fatal(err)
-	}
-	plan := savedPublicationPlan(t, c)
-	if len(plan.Slots) != 3 {
-		t.Fatalf("expected 2 manual + 1 reference, got %d", len(plan.Slots))
-	}
-	counts := map[string]int{}
-	for _, s := range plan.Slots {
-		counts[s.Pool]++
-	}
-	if counts["reference"] != 1 || counts["manual"] != 2 {
-		t.Fatal(counts)
+func TestPublicationFillsTargetWhenEitherSourceRunsOut(t *testing.T) {
+	for _, tc := range []struct {
+		name, update   string
+		referenceCount func(target int) int
+	}{
+		{"manual only", "update songs set chord_reference_url=''", func(int) int { return 0 }},
+		{"reference only", "update songs set chord_reference_url='https://chordtela.com/' || slug", func(target int) int { return target }},
+		{"one reference", "update songs set chord_reference_url='' where slug<>'schedule-1'", func(int) int { return 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := publicationFixture(t, 60)
+			if _, err := db.Exec(c.Context(), tc.update); err != nil {
+				t.Fatal(err)
+			}
+			plan := savedPublicationPlan(t, c)
+			if plan.Target < 10 || plan.Target > 30 || len(plan.Slots) != plan.Target {
+				t.Fatalf("target=%d slots=%d", plan.Target, len(plan.Slots))
+			}
+			reference := 0
+			for _, slot := range plan.Slots {
+				if slot.Pool == "reference" {
+					reference++
+				}
+				c.TravelTo(time.Unix(slot.ScheduledAt, 0))
+				if published := tickPublication(t, c); published == nil || published.ID != slot.ID {
+					t.Fatalf("expected publication of slot %d, got %+v", slot.ID, published)
+				}
+			}
+			if reference != tc.referenceCount(plan.Target) {
+				t.Fatalf("reference=%d, want %d", reference, tc.referenceCount(plan.Target))
+			}
+			c.AssertDatabaseCount("publication_slots", plan.Target)
+		})
 	}
 }
