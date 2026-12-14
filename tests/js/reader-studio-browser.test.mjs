@@ -16,7 +16,8 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  const screenshot=async name=>{if(!process.env.GUMCHORD_UI_EVIDENCE_DIR)return;await mkdir(process.env.GUMCHORD_UI_EVIDENCE_DIR,{recursive:true});const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.GUMCHORD_UI_EVIDENCE_DIR,name+'.png'),Buffer.from(data,'base64'));};
  await send('Page.enable');await send('Page.bringToFront');
  await send('Page.navigate',{url:url+'/chord/pulang-pelan-pelan'});
- await wait(`document.querySelector('#scroll-speed-output')?.textContent==='0.2'`);
+ await wait(`document.readyState==='complete'&&document.querySelector('#chord-sheet')?.style.fontSize==='16px'`);
+ assert.equal(await evaluate(`document.querySelector('#scroll-speed-output').textContent`),'0.2');
  assert.equal(await evaluate(`document.querySelector('#reader-settings').open`),false);
  assert.equal(await evaluate(`document.querySelector('#font-size').checkVisibility()`),false);
  assert.equal(await evaluate(`document.querySelector('#reset-transpose')`),null);
