@@ -43,3 +43,6 @@
 .reader-settings{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--paper);color:var(--ink)}.reader-settings::backdrop{background:#0008}.reader-settings-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}.reader-settings h2{margin:0;font-size:22px;letter-spacing:-.5px}.reader-settings-heading button{width:36px;height:36px;background:var(--soft);color:var(--ink);border-radius:50%;font-size:24px}.reader-settings .font-control{display:flex;flex-direction:column;align-items:stretch;font-size:14px;gap:12px;margin-bottom:24px;width:100%}.reader-settings input{width:100%}.reader-settings .button{width:100%}
 @media(max-width:640px){.reader-toolbar{gap:8px;padding:10px 8px}.reader-toolbar .scroll-control{order:3;margin:0;width:auto}.reader-toolbar .autoscroll-button{padding:10px 14px}.reader-settings-button{order:2}.reader-toolbar .transpose-control{order:0}}
 @media print{.reader-settings{display:none!important}}
+
+.reader-toolbar .transpose-control button,.scroll-control button{display:grid;place-items:center;padding:0;line-height:1}
+.reader-toolbar .transpose-control button svg,.scroll-control button svg{display:block;flex:none;width:16px;height:16px}
