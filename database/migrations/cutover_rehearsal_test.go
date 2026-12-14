@@ -24,14 +24,14 @@ func TestCutoverUpgradeBackupRestoreAndRepeatedMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrator := db.Migrator{DB: conn, Migrations: All}
-	for _, want := range []int{1, 0, 0} {
+	for _, want := range []int{2, 0, 0} {
 		if ran, err := migrator.Migrate(ctx); err != nil || ran != want {
 			t.Fatalf("upgrade ran %d, want %d: %v", ran, want, err)
 		}
 		if got := cutoverContent(t, conn); got != before {
 			t.Fatal("upgrade changed existing catalogue, permissions or publication history")
 		}
-		cutoverIntegrity(t, conn, 15)
+		cutoverIntegrity(t, conn, len(All))
 	}
 	if count, err := db.SelectOne[int](ctx, "select count(*) from users where can_submit_chords<>0"); err != nil || count != 0 {
 		t.Fatalf("upgrade granted chord permissions: %d, %v", count, err)
@@ -47,13 +47,13 @@ func TestCutoverUpgradeBackupRestoreAndRepeatedMigration(t *testing.T) {
 	}
 	cutoverIntegrity(t, restored, 14)
 	cutoverSchemaAbsent(t, restored)
-	if ran, err := (db.Migrator{DB: restored, Migrations: All}).Migrate(t.Context()); err != nil || ran != 1 {
+	if ran, err := (db.Migrator{DB: restored, Migrations: All}).Migrate(t.Context()); err != nil || ran != 2 {
 		t.Fatalf("restored backup could not upgrade: %d, %v", ran, err)
 	}
 	if got := cutoverContent(t, restored); got != before {
 		t.Fatal("restored backup upgrade changed existing content")
 	}
-	cutoverIntegrity(t, restored, 15)
+	cutoverIntegrity(t, restored, len(All))
 }
 
 func TestCutoverFailedMigrationRollsBackBeforeRetry(t *testing.T) {
@@ -74,12 +74,12 @@ func TestCutoverFailedMigrationRollsBackBeforeRetry(t *testing.T) {
 	if got := cutoverContent(t, conn); got != before {
 		t.Fatal("failed migration changed existing content")
 	}
-	for _, want := range []int{1, 0} {
+	for _, want := range []int{2, 0} {
 		if ran, err := (db.Migrator{DB: conn, Migrations: All}).Migrate(t.Context()); err != nil || ran != want {
 			t.Fatalf("retry ran %d, want %d: %v", ran, want, err)
 		}
 	}
-	cutoverIntegrity(t, conn, 15)
+	cutoverIntegrity(t, conn, len(All))
 }
 
 func TestCutoverConcurrentMigrationsApplyOnce(t *testing.T) {
@@ -98,13 +98,13 @@ func TestCutoverConcurrentMigrationsApplyOnce(t *testing.T) {
 	}
 	close(start)
 	group.Wait()
-	if errs[0] != nil || errs[1] != nil || ran[0]+ran[1] != 1 {
+	if errs[0] != nil || errs[1] != nil || ran[0]+ran[1] != 2 {
 		t.Fatalf("concurrent migration applied more than once or failed: %v, %v", ran, errs)
 	}
 	if got := cutoverContent(t, first); got != before {
 		t.Fatal("concurrent upgrade changed existing content")
 	}
-	cutoverIntegrity(t, first, 15)
+	cutoverIntegrity(t, first, len(All))
 }
 
 func cutoverOpen(t *testing.T, path string) *db.DB {

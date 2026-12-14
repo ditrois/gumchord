@@ -14,7 +14,7 @@ test('future artist work carries the safe labelled-reference format and verifica
 });
 test('future batches distinguish chart shapes, capo sound and actual recording evidence',()=>{
  const {body}=issuePayload('2026-12-08',106);
- for(const instruction of ['Dasar kunci bagan, capo dan nada rekaman','musical_key','bukan nada rekaman terverifikasi','C + capo 5 berbunyi F','Reset bagan memulihkan bentuk awal','belum diperiksa tetap tidak diketahui','pertahankan bukti/ketidakpastian'])assert.ok(body.includes(instruction),instruction);
+ for(const instruction of ['Dasar kunci bagan, capo dan nada rekaman','musical_key','bukan nada rekaman terverifikasi','C + capo 5 berbunyi F','Tombol −/+ dapat mengembalikan kunci bagan awal','belum diperiksa tetap tidak diketahui','pertahankan bukti/ketidakpastian'])assert.ok(body.includes(instruction),instruction);
 });
 test('future batches require private read-only publication checks without claiming indexing',()=>{
  const {body}=issuePayload('2026-12-08',110);

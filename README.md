@@ -27,6 +27,22 @@ Open http://127.0.0.1:8510. Create your own administrator explicitly with
 Leave integration credentials empty. Do not run import, issue synchronization
 or publication commands against real services without separate authorization.
 
+## Studio and reader
+
+Studio navigation separates the account controls from the scrollable page menu.
+The publication dashboard checks 24 Ready songs per page; pagination keeps every
+candidate reachable. New Ready stock can fill the saved daily target while the
+existing publication runner is enabled, without moving existing slots. An admin
+can retry a skipped or expired slot after reviewing its current revision; the
+original attempt remains in history. Ready checks, source balance, daily limits,
+and the ten-minute gap still apply. No new timer is installed by these changes.
+
+Google comment sign-in cannot replace an active Studio session. Use a separate
+browser profile to comment while keeping Studio open; visitor accounts can still
+open the Studio login form. Expired sessions require normal sign-in again.
+The reader keeps transpose, autoscroll and speed controls visible while scrolling;
+text size and print are available from the settings button.
+
 ## Tests
 
 ```sh

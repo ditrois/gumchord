@@ -3,6 +3,7 @@ package feature_test
 import (
 	"app/actions"
 	"app/database/factories"
+	"app/models"
 	"app/tests"
 	"fmt"
 	"go.laravel.com/db"
@@ -113,4 +114,18 @@ func TestScheduledPublicationKeepsResearchNotesPrivate(t *testing.T) {
 	}
 	c.AssertDatabaseHas("songs", db.Values{"slug": slot.Slug, "research_notes": notes, "status": "published"})
 	c.NewBrowser().GetJSON("/api/v1/songs/" + slot.Slug).AssertOK().AssertDontSee("PRIVATE SCHEDULED RESEARCH").AssertDontSee("private-scheduled-reference").AssertDontSee("research_notes")
+}
+
+func TestContributorTaskShowsSafePrivateReferencesForEachEligibleSong(t *testing.T) {
+	c, _, ids := rawQueueFixture(t, 2)
+	notes := "Original source:\nhttps://example.invalid/source?x=1&y=2\n\nUnverified cover.\n<script>alert(1)</script>\n\njavascript:alert(2)"
+	if _, err := db.Exec(c.Context(), "update songs set research_notes=? where id=?", notes, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	contributor := c.Create(factories.User, func(u *models.User) { u.CanSubmitChords = true })
+	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().AssertSee("Catatan referensi").AssertSee("Unverified cover.").AssertSeeHTML(`href="https://example.invalid/source?x=1&amp;y=2" target="_blank" rel="noopener noreferrer"`).AssertSeeHTML("&lt;script&gt;").AssertDontSeeHTML("<script>alert(1)</script>").AssertDontSeeHTML(`href="javascript:`)
+	for _, path := range []string{"/", "/chord", "/api/v1/songs", "/sitemap.xml"} {
+		c.NewBrowser().Get(path).AssertOK().AssertDontSee("Unverified cover.").AssertDontSee("example.invalid/source")
+	}
+	c.NewBrowser().Get("/tugas-buat-chord").AssertRedirect("/admin/login").AssertDontSee("Unverified cover.")
 }

@@ -17,7 +17,7 @@ import (
 
 func VerifyPublication(ctx context.Context) error {
 	now := date.Now(ctx).Unix()
-	slots, err := publicationSlots(ctx, "p.status='published' and p.verified_at=0 and p.verification_attempts<3 and p.published_at<=? and s.status='published'", now-6*60)
+	slots, err := publicationSlots(ctx, 1, "p.status='published' and p.verified_at=0 and p.verification_attempts<3 and p.published_at<=? and s.status='published'", now-6*60)
 	if err != nil || len(slots) == 0 {
 		return err
 	}

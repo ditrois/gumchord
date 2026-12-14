@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/validation"
 	"math/rand/v2"
 	"sort"
 	"strings"
@@ -26,11 +27,13 @@ var PublicationZone = time.FixedZone("WITA", 8*60*60)
 
 type publicationSong struct {
 	SongChanges
-	ID         int64
-	ArtistName string
-	ChartRank  int    `json:"-"`
-	Views      int64  `json:"-"`
-	Pool       string `json:"-"`
+	ID          int64
+	ArtistName  string
+	ChartRank   int    `json:"-"`
+	Views       int64  `json:"-"`
+	Pool        string `json:"-"`
+	MatchTitle  string `json:"-"`
+	MatchArtist string `json:"-"`
 }
 
 type PublicationSettings struct {
@@ -42,7 +45,7 @@ type PublicationSettings struct {
 type PublicationSlot struct {
 	ID, SongID, ScheduledAt, PublishedAt, VerifiedAt int64
 	Day, Title, ArtistName, Slug, Status, Reason     string
-	Revision, ChartRank                              int
+	Revision, ChartRank, CurrentRevision             int
 	ContentHash, VerificationError                   string
 	Pool                                             string
 	VerificationAttempts                             int
@@ -93,9 +96,21 @@ func SetPublicationState(ctx context.Context, enabled bool) error {
 
 const publicationChartRank = `coalesce((select min(c.rank) from chart_entries c where c.rank between 1 and 100 and lower(trim(c.title))=lower(trim(s.title)) and lower(trim(c.artist))=lower(trim(` + models.ArtistNames + `))),0)`
 
+const publicationCandidateWhere = " where s.status='ready' and not exists(select 1 from publication_slots p where p.song_id=s.id and (p.status='published' or p.day>? or (p.day=? and (p.status<>'pending' or ?))))"
+
 func publicationCandidates(ctx context.Context, includePending bool) ([]publicationSong, []PublicationBlock, error) {
+	return publicationCandidatePage(ctx, includePending, 0)
+}
+
+func publicationCandidatePage(ctx context.Context, includePending bool, page int) ([]publicationSong, []PublicationBlock, error) {
 	day := date.Now(ctx).In(PublicationZone).Format(time.DateOnly)
-	rows, err := db.Select[publicationSong](ctx, "select s.*,"+models.ArtistNames+" as artist_name,"+publicationChartRank+" as chart_rank,"+latestVideoViews+" as views,coalesce((select rc.origin from raw_chords rc where rc.song_id=s.id order by rc.id desc limit 1),case when trim(s.chord_reference_url)<>'' then 'reference' else 'manual' end) as pool from songs s join artists a on a.id=s.artist_id where s.status='ready' and not exists(select 1 from publication_slots p where p.song_id=s.id and (p.status='published' or p.day>? or (p.day=? and (p.status<>'pending' or ?)))) order by s.id", day, day, !includePending)
+	query := "select s.*," + models.ArtistNames + " as artist_name," + publicationChartRank + " as chart_rank," + latestVideoViews + " as views,lower(trim(s.title)) as match_title,lower(trim(" + models.ArtistNames + ")) as match_artist,coalesce((select rc.origin from raw_chords rc where rc.song_id=s.id order by rc.id desc limit 1),case when trim(s.chord_reference_url)<>'' then 'reference' else 'manual' end) as pool from songs s join artists a on a.id=s.artist_id" + publicationCandidateWhere + " order by s.id"
+	args := []any{day, day, !includePending}
+	if page > 0 {
+		query += " limit ? offset ?"
+		args = append(args, 24, (page-1)*24)
+	}
+	rows, err := db.Select[publicationSong](ctx, query, args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,19 +122,60 @@ func publicationCandidates(ctx context.Context, includePending bool) ([]publicat
 	if err != nil {
 		return nil, nil, err
 	}
-	for i := range rows {
-		for _, a := range credits[rows[i].ID] {
-			if a.ID != rows[i].ArtistID {
-				rows[i].CollaboratorIDs = append(rows[i].CollaboratorIDs, a.ID)
-			}
+	type identity struct{ Title, Artist string }
+	identities, err := db.Select[identity](ctx, "select lower(trim(s.title)) as title,lower(trim("+models.ArtistNames+")) as artist from songs s join artists a on a.id=s.artist_id where s.status in ('ready','published')")
+	if err != nil {
+		return nil, nil, err
+	}
+	counts := map[identity]int{}
+	for _, value := range identities {
+		counts[value]++
+	}
+	reviews, err := db.Select[struct {
+		SongID            int64
+		Origin, SourceURL string
+		Reviewed          bool
+	}](ctx, "select rc.song_id,rc.origin,rc.source_url,exists(select 1 from raw_chord_reviews r where r.raw_id=rc.id) as reviewed from raw_chords rc join songs s on s.id=rc.song_id where s.status='ready' and rc.id=(select max(x.id) from raw_chords x where x.song_id=s.id)")
+	if err != nil {
+		return nil, nil, err
+	}
+	sources := map[int64]string{}
+	for _, song := range rows {
+		sources[song.ID] = song.ChordReferenceURL
+	}
+	reviewBlocked := map[int64]bool{}
+	for _, raw := range reviews {
+		reviewBlocked[raw.SongID] = !raw.Reviewed
+		if raw.Origin == "reference" && sources[raw.SongID] != raw.SourceURL {
+			reviewBlocked[raw.SongID] = true
 		}
 	}
+	validators := map[[2]bool]validation.Validator{}
 	eligible := []publicationSong{}
 	blocked := []PublicationBlock{}
 	for _, s := range rows {
-		reason, err := publicationReason(ctx, s)
-		if err != nil {
-			return nil, nil, err
+		for _, a := range credits[s.ID] {
+			if a.ID != s.ArtistID {
+				s.CollaboratorIDs = append(s.CollaboratorIDs, a.ID)
+			}
+		}
+		reason := ""
+		if reviewBlocked[s.ID] {
+			reason = "Latest raw material needs review before publication."
+		} else {
+			key := [2]bool{s.Reviewer != "", s.ReviewedOn != ""}
+			validator, ok := validators[key]
+			if !ok {
+				validator = validation.Validator{Rules: s.SongChanges.rules(true)}
+				validators[key] = validator
+			}
+			reason, err = publicationContentReason(ctx, s, validator)
+			if err != nil {
+				return nil, nil, err
+			}
+			if reason == "" && counts[identity{s.MatchTitle, s.MatchArtist}] > 1 {
+				reason = "Another Ready or published entry has the same artist and title."
+			}
 		}
 		if reason != "" {
 			blocked = append(blocked, PublicationBlock{s.ID, s.Title, reason})
@@ -141,11 +197,26 @@ func publicationReason(ctx context.Context, s publicationSong) (string, error) {
 		}
 		return "", err
 	}
-	if err := validateChanges(ctx, &s.SongChanges); err != nil {
-		var invalid *EditorValidationError
-		if !errors.As(err, &invalid) {
-			return "", err
-		}
+	reason, err := publicationContentReason(ctx, s, validation.Validator{})
+	if err != nil || reason != "" {
+		return reason, err
+	}
+	duplicates, err := db.SelectOne[int](ctx, "select count(*) from songs s join artists a on a.id=s.artist_id where s.id<>? and s.status in ('ready','published') and lower(trim(s.title))=lower(trim(?)) and lower(trim("+models.ArtistNames+"))=lower(trim(?))", s.ID, s.Title, s.ArtistName)
+	if err != nil {
+		return "", err
+	}
+	if duplicates > 0 {
+		return "Another Ready or published entry has the same artist and title.", nil
+	}
+	return "", nil
+}
+
+func publicationContentReason(ctx context.Context, s publicationSong, validator validation.Validator) (string, error) {
+	fields, err := validator.Validate(ctx, validation.Input{Target: &s.SongChanges})
+	if err != nil {
+		return "", err
+	}
+	if len(fields) > 0 {
 		return "Required Ready fields or chord notation need review.", nil
 	}
 	hasLyrics := false
@@ -158,13 +229,6 @@ func publicationReason(ctx context.Context, s publicationSong) (string, error) {
 	}
 	if !hasLyrics {
 		return "Chord-only sheet: full lyrics still need review.", nil
-	}
-	duplicates, err := db.SelectOne[int](ctx, "select count(*) from songs s join artists a on a.id=s.artist_id where s.id<>? and s.status in ('ready','published') and lower(trim(s.title))=lower(trim(?)) and lower(trim("+models.ArtistNames+"))=lower(trim(?))", s.ID, s.Title, s.ArtistName)
-	if err != nil {
-		return "", err
-	}
-	if duplicates > 0 {
-		return "Another Ready or published entry has the same artist and title.", nil
 	}
 	return "", nil
 }
@@ -254,7 +318,7 @@ func publicationPlan(ctx context.Context, persist bool) (PublicationPlan, error)
 	if len(rows) > 0 {
 		plan.Eligible = rows[0].Eligible
 		plan.Target = rows[0].Target
-		plan.Slots, err = publicationSlots(ctx, "p.day=?", day)
+		plan.Slots, err = publicationSlots(ctx, 0, "p.day=?", day)
 		return plan, err
 	}
 	candidates, blocked, err := publicationCandidates(ctx, false)
@@ -373,8 +437,13 @@ func prioritizePublicationPlan(ctx context.Context, persist bool) (PublicationPl
 	return plan, nil
 }
 
-func publicationSlots(ctx context.Context, where string, args ...any) ([]PublicationSlot, error) {
-	rows, err := db.Select[PublicationSlot](ctx, "select p.id,coalesce(p.song_id,0) as song_id,p.day,p.revision,p.content_hash,p.scheduled_at,p.status,p.published_at,p.reason,p.verified_at,p.verification_attempts,p.verification_error,p.pool,"+publicationChartRank+" as chart_rank,coalesce(s.title,p.title) as title,coalesce(s.slug,p.slug) as slug,coalesce("+models.ArtistNames+",p.artist_name) as artist_name from publication_slots p left join songs s on s.id=p.song_id left join artists a on a.id=s.artist_id where "+where+" order by p.scheduled_at,p.id limit 100", args...)
+func publicationSlots(ctx context.Context, limit int, where string, args ...any) ([]PublicationSlot, error) {
+	query := "select p.id,coalesce(s.revision,0) as current_revision,coalesce(p.song_id,0) as song_id,p.day,p.revision,p.content_hash,p.scheduled_at,p.status,p.published_at,p.reason,p.verified_at,p.verification_attempts,p.verification_error,p.pool," + publicationChartRank + " as chart_rank,coalesce(s.title,p.title) as title,coalesce(s.slug,p.slug) as slug,coalesce(" + models.ArtistNames + ",p.artist_name) as artist_name from publication_slots p left join songs s on s.id=p.song_id left join artists a on a.id=s.artist_id where " + where + " order by p.scheduled_at,p.id"
+	if limit > 0 {
+		query += " limit ?"
+		args = append(args, limit)
+	}
+	rows, err := db.Select[PublicationSlot](ctx, query, args...)
 	for i := range rows {
 		rows[i].ScheduledDisplay = time.Unix(rows[i].ScheduledAt, 0).In(PublicationZone).Format("02 Jan 15:04 WITA")
 		if rows[i].PublishedAt > 0 {
@@ -385,12 +454,22 @@ func publicationSlots(ctx context.Context, where string, args ...any) ([]Publica
 }
 
 func PublicationHistory(ctx context.Context) ([]PublicationSlot, error) {
-	return publicationSlots(ctx, "p.id in (select id from publication_slots order by id desc limit 100)")
+	return publicationSlots(ctx, 100, "p.id in (select id from publication_slots order by id desc limit 100)")
 }
 
 func PublicationBlocks(ctx context.Context) ([]PublicationBlock, error) {
 	_, blocked, err := publicationCandidates(ctx, false)
 	return blocked, err
+}
+
+func PublicationBlocksPage(ctx context.Context, page int) ([]PublicationBlock, int, error) {
+	day := date.Now(ctx).In(PublicationZone).Format(time.DateOnly)
+	total, err := db.SelectOne[int](ctx, "select count(*) from songs s join artists a on a.id=s.artist_id"+publicationCandidateWhere, day, day, true)
+	if err != nil {
+		return nil, 0, err
+	}
+	_, blocked, err := publicationCandidatePage(ctx, false, page)
+	return blocked, total, err
 }
 
 func RunPublication(ctx context.Context) (*PublicationSlot, error) {
@@ -407,6 +486,7 @@ func RunPublication(ctx context.Context) (*PublicationSlot, error) {
 		if err != nil {
 			return nil, err
 		}
+
 		local := now.In(PublicationZone)
 		start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, PublicationZone)
 		count, err := db.SelectOne[int](ctx, "select count(*) from publication_slots where status='published' and published_at>=? and published_at<?", start.Unix(), start.AddDate(0, 0, 1).Unix())
@@ -419,6 +499,10 @@ func RunPublication(ctx context.Context) (*PublicationSlot, error) {
 		}
 		last, err := db.SelectOne[int64](ctx, "select coalesce(max(published_at),0) from publication_slots where status='published'")
 		if err != nil || (last > 0 && now.Unix()-last < int64(PublicationGap/time.Second)) {
+			return nil, err
+		}
+		plan, err = fillPublicationPlan(ctx, plan)
+		if err != nil {
 			return nil, err
 		}
 		for _, slot := range plan.Slots {

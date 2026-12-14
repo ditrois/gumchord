@@ -27,6 +27,7 @@ type Comment struct {
 }
 type Page struct {
 	LoginEnabled bool
+	Studio       bool
 	Song         models.Song
 	Name         string
 	Comments     []Comment
@@ -41,6 +42,7 @@ func Index(r *web.Request) *web.Response {
 	svc := services.From(r)
 	p := Page{Song: song, LoginEnabled: svc.GoogleID != "" && svc.GoogleSecret != ""}
 	if user := models.CurrentUser(r); user != nil {
+		p.Studio = user.IsAdmin || user.CanSubmitChords
 		p.Name, _ = db.SelectOne[string](r, "select u.name from users u join visitors v on v.id=u.id where u.id=?", user.ID)
 	}
 	var before int64

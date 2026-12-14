@@ -30,8 +30,8 @@ func TestChartKeyLabelsSeparatePracticeShapesCapoAndRecordingEvidence(t *testing
 			res := c.Get("/chord/" + s.Slug).AssertOK().AssertHeaderMissing("X-Robots-Tag").
 				AssertSeeHTML(`<dt>Kunci bagan awal</dt><dd>` + test.shape + `</dd>`).
 				AssertSeeHTML(`aria-label="Kunci bentuk akor saat ini"`).
-				AssertSeeHTML(`aria-label="Kembalikan bentuk akor ke bagan awal"`).
-				AssertSee("Reset bagan").AssertSee(test.notes).AssertDontSeeHTML(`<dt>Nada asli</dt>`).
+				AssertSeeHTML(`aria-label="Transpose bentuk akor"`).
+				AssertDontSeeHTML(`id="reset-transpose"`).AssertSee(test.notes).AssertDontSeeHTML(`<dt>Nada asli</dt>`).
 				AssertSeeHTML(`data-original="` + test.shape + `"`).AssertSeeHTML(`href="#catatan-bermain"`)
 			if test.sound == "" {
 				res.AssertDontSee("Nada bunyi awal (stem standar)")

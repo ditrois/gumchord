@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {chrome} from './helpers/chrome.mjs';
+import {app} from './helpers/app.mjs';
+
+test('reader controls stay usable while scrolling, and Studio navigation fits both viewports',{timeout:60000},async t=>{
+ const url=await app(t,{seed:true,admin:true}),browser=await chrome(t);
+ const {targetId}=await browser.send('Target.createTarget',{url:'about:blank'});
+ const {sessionId}=await browser.send('Target.attachToTarget',{targetId,flatten:true});
+ const send=(method,params={})=>browser.send(method,params,sessionId);
+ const evaluate=async expression=>{const {result,exceptionDetails}=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});assert.equal(exceptionDetails,undefined,JSON.stringify(exceptionDetails));return result.value;};
+ const wait=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await delay(30);}assert.fail(`Browser condition did not settle: ${expression}`);};
+ const screenshot=async name=>{if(!process.env.GUMCHORD_UI_EVIDENCE_DIR)return;await mkdir(process.env.GUMCHORD_UI_EVIDENCE_DIR,{recursive:true});const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.GUMCHORD_UI_EVIDENCE_DIR,name+'.png'),Buffer.from(data,'base64'));};
+ await send('Page.enable');await send('Page.bringToFront');
+ await send('Page.navigate',{url:url+'/chord/pulang-pelan-pelan'});
+ await wait(`document.querySelector('#scroll-speed-output')?.textContent==='0.2'`);
+ assert.equal(await evaluate(`document.querySelector('#reader-settings').open`),false);
+ assert.equal(await evaluate(`document.querySelector('#font-size').checkVisibility()`),false);
+ assert.equal(await evaluate(`document.querySelector('#reset-transpose')`),null);
+ await evaluate(`document.querySelector('[data-transpose="1"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('#key-output').textContent`),'C#');
+ await evaluate(`document.querySelector('[data-transpose="-1"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('#key-output').textContent`),'C');
+ await evaluate(`document.querySelector('[data-scroll-speed="1"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('#scroll-speed-output').textContent`),'0.25');
+ await evaluate(`for(let i=0;i<40;i++)document.querySelector('[data-scroll-speed="-1"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('#scroll-speed').value`),'5');
+ await evaluate(`for(let i=0;i<40;i++)document.querySelector('[data-scroll-speed="1"]').click()`);
+ assert.equal(await evaluate(`document.querySelector('#scroll-speed').value`),'100');
+ await evaluate(`document.querySelector('#chord-sheet').insertAdjacentHTML('beforeend','<div class="lyric-line">Original browser fixture</div>'.repeat(150))`);
+ for(const width of [390,1440])for(const theme of ['light','dark']){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await evaluate(`document.documentElement.dataset.theme='${theme}';window.scrollTo(0,1100)`);
+  await delay(50);
+  const layout=await evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,top:document.querySelector('.reader-toolbar').getBoundingClientRect().top,gear:document.querySelector('#reader-settings-open').getBoundingClientRect().right,reader:document.querySelector('#reader').getBoundingClientRect().right})`);
+  assert.equal(layout.overflow,false,`${width}px ${theme} overflow`);assert.ok(Math.abs(layout.top)<2,'toolbar must stick to viewport');assert.ok(layout.gear<=layout.reader,'settings must fit inside reader');
+  await screenshot(`reader-${width}-${theme}`);
+ }
+ await evaluate(`document.querySelector('#autoscroll').click();document.querySelector('#reader-settings-open').focus();document.querySelector('#reader-settings-open').click()`);
+ assert.equal(await evaluate(`document.querySelector('#autoscroll').getAttribute('aria-pressed')`),'false');
+ assert.equal(await evaluate(`document.querySelector('#reader-settings').open`),true);
+ assert.equal(await evaluate(`document.querySelector('#font-size').checkVisibility()`),true);
+ await evaluate(`document.querySelector('#font-size').value='22';document.querySelector('#font-size').dispatchEvent(new Event('input'))`);
+ assert.equal(await evaluate(`document.querySelector('#chord-sheet').style.fontSize`),'22px');
+ await screenshot('reader-settings');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await wait(`!document.querySelector('#reader-settings').open`);
+ assert.equal(await evaluate(`document.activeElement.id`),'reader-settings-open');
+ await evaluate(`window.fixturePrinted=false;window.print=()=>{window.fixturePrinted=true};document.querySelector('#reader-settings-open').click();document.querySelector('#print-song').click()`);
+ assert.equal(await evaluate(`window.fixturePrinted&&!document.querySelector('#reader-settings').open`),true);
+ await send('Page.navigate',{url:url+'/admin/login'});await wait(`document.querySelector('#password')`);
+ await evaluate(`document.querySelector('[name=email]').value='studio@example.invalid';document.querySelector('#password').value='Original-Fixture-Only-2026';document.querySelector('form.admin-form').requestSubmit()`);
+ await wait(`location.pathname==='/admin/songs'&&document.querySelector('.admin-account')?.textContent.includes('Synthetic Studio')`);
+ for(const width of [390,1440])for(const theme of ['light','dark']){
+  await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await evaluate(`document.documentElement.dataset.theme='${theme}'`);
+  const layout=await evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,nav:document.querySelector('.admin-header nav').getBoundingClientRect().toJSON(),account:document.querySelector('.admin-account').getBoundingClientRect().toJSON(),brand:document.querySelector('.admin-header .brand').getBoundingClientRect().toJSON(),active:document.querySelectorAll('.admin-header [aria-current="page"]').length})`);
+  assert.equal(layout.overflow,false,`${width}px Studio must not overflow`);assert.ok(layout.nav.top>=layout.account.bottom,'navigation must have its own row');assert.ok(layout.account.left>=layout.brand.right,'account and brand must not collide');assert.equal(layout.active,1);
+  await screenshot(`studio-${width}-${theme}`);
+ }
+});

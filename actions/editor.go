@@ -72,14 +72,16 @@ type SongChanges struct {
 	Capo              int     `json:"capo"`
 }
 
-func (f *SongChanges) Rules() validation.Rules {
+func (f *SongChanges) Rules() validation.Rules { return f.rules(false) }
+
+func (f *SongChanges) rules(knownArtists bool) validation.Rules {
 	complete := f.Status == models.SongReady || f.Status == models.SongPublished
 	ready := f.Status == models.SongReady
 	return validation.For(f,
 		rule.Field(&f.Language, rule.Required, rule.In(models.Languages()...)),
 		rule.Field(&f.Title, rule.Required, rule.Max(200)), rule.Field(&f.Slug, rule.Required, rule.Max(150), rule.Regex(slugPattern.String())),
-		rule.Field(&f.ArtistID, rule.Required, model.Exists[models.Artist]()),
-		rule.Field(&f.CollaboratorIDs, rule.Max(9), rule.Each(rule.Distinct, model.Exists[models.Artist]())), rule.Field(&f.MusicalKey, rule.When(complete, rule.Required), rule.Regex(keyPattern.String())),
+		rule.Field(&f.ArtistID, rule.Required, rule.When(!knownArtists, model.Exists[models.Artist]())),
+		rule.Field(&f.CollaboratorIDs, rule.Max(9), rule.Each(rule.Distinct, rule.When(!knownArtists, model.Exists[models.Artist]()))), rule.Field(&f.MusicalKey, rule.When(complete, rule.Required), rule.Regex(keyPattern.String())),
 		rule.Field(&f.Genre, rule.In("", "Pop", "Akustik", "Folk")), rule.Field(&f.Difficulty, rule.When(complete, rule.Required), rule.In("Pemula", "Menengah")),
 		rule.Field(&f.Chordpro, rule.When(complete, rule.Required, rule.Func(hasSongChord)), rule.Max(100000)), rule.Field(&f.RightsNote, rule.When(complete, rule.Required), rule.Max(2000)),
 		rule.Field(&f.Status, rule.Required, rule.In(models.SongDraft, models.SongReady, models.SongPublished)), rule.Field(&f.Revision, rule.Min(0)),

@@ -45,6 +45,9 @@ func Create(r *web.Request) *web.Response {
 	if _, err := db.SelectOne[int64](r, "select id from songs where slug=? and status='published'", slug); err != nil {
 		return web.Fail(err)
 	}
+	if user := models.CurrentUser(r); user != nil && (user.IsAdmin || user.CanSubmitChords) {
+		return web.Redirect("/chord/" + slug + "#komentar")
+	}
 	flow := Flow{State: random(), Verifier: random(), Song: slug, Expires: date.Now(r).Add(10 * time.Minute).Unix()}
 	r.Session().Put("google_flow", flow)
 	sum := sha256.Sum256([]byte(flow.Verifier))
@@ -59,6 +62,9 @@ func Show(r *web.Request) *web.Response {
 	}
 	if r.URL.Query().Get("error") != "" {
 		return web.Redirect("/chord/" + flow.Song)
+	}
+	if user := models.CurrentUser(r); user != nil && (user.IsAdmin || user.CanSubmitChords) {
+		return web.Redirect("/chord/" + flow.Song + "#komentar")
 	}
 	code := r.URL.Query().Get("code")
 	if code == "" || len(code) > 4096 {
@@ -145,6 +151,9 @@ func Show(r *web.Request) *web.Response {
 	return web.Redirect("/chord/" + flow.Song + "#komentar")
 }
 func Destroy(r *web.Request) *web.Response {
+	if user := models.CurrentUser(r); user != nil && (user.IsAdmin || user.CanSubmitChords) {
+		return web.Text("Sesi Studio tetap aktif. Gunakan tombol Keluar di Studio untuk mengakhirinya.").WithStatus(403)
+	}
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
