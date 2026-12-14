@@ -21,11 +21,14 @@ if(savedList){const songs=readSaved();if(!songs.length){const empty=document.cre
 let steps=0;
 function updateChords(){document.querySelectorAll('.chord[data-original]').forEach(el=>{el.textContent=transposeChord(el.dataset.original,steps);});const key=$('#key-output');if(key)key.textContent=transposeChord(key.dataset.original,steps);}
 document.querySelectorAll('[data-transpose]').forEach(el=>el.addEventListener('click',()=>{steps+=Number(el.dataset.transpose);updateChords();}));
-$('#reset-transpose')?.addEventListener('click',()=>{steps=0;updateChords();});
 const font=$('#font-size');if(font){font.value=String(Math.max(14,Math.min(26,Number(store.get('gumchord:font',16))||16)));const update=()=>{$('#chord-sheet').style.fontSize=font.value+'px';store.set('gumchord:font',Number(font.value));};update();font.addEventListener('input',update);}
+const speed=$('#scroll-speed'),speedOutput=$('#scroll-speed-output');
+function updateSpeed(){if(speedOutput&&speed)speedOutput.textContent=(Number(speed.value)/100).toFixed(2).replace(/0$/,'');}
+document.querySelectorAll('[data-scroll-speed]').forEach(button=>button.addEventListener('click',()=>{if(!speed)return;speed.value=String(Math.max(5,Math.min(100,Number(speed.value)+Number(button.dataset.scrollSpeed)*5)));updateSpeed();}));
+updateSpeed();
 let scrolling=false,frame=0,lastTime=0,position=0,appliedY=0,touching=false;
 const scrollButton=$('#autoscroll');
-function stopScroll(){scrolling=false;touching=false;cancelAnimationFrame(frame);if(scrollButton){scrollButton.setAttribute('aria-pressed','false');scrollButton.textContent='▶ Mulai autoscroll';}}
+function stopScroll(){scrolling=false;touching=false;cancelAnimationFrame(frame);if(scrollButton){scrollButton.setAttribute('aria-pressed','false');scrollButton.textContent='▶︎ Autoscroll';}}
 function tick(time){
  if(!scrolling)return;
  if(touching||window.scrollY!==appliedY){position=appliedY=window.scrollY;lastTime=0;frame=requestAnimationFrame(tick);return;}
@@ -41,7 +44,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScroll(
 window.addEventListener('touchstart',()=>{touching=true;},{passive:true});
 for(const name of ['touchend','touchcancel'])window.addEventListener(name,event=>{touching=event.touches?.length>0;},{passive:true});
 window.addEventListener('keydown',event=>{if(event.key==='Escape')stopScroll();});
-$('#print-song')?.addEventListener('click',()=>{stopScroll();window.print();});
+const readerSettings=$('#reader-settings');
+$('#reader-settings-open')?.addEventListener('click',()=>{stopScroll();readerSettings?.showModal();});
+$('#reader-settings-close')?.addEventListener('click',()=>readerSettings?.close());
+readerSettings?.addEventListener('click',event=>{if(event.target===readerSettings){const box=readerSettings.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)readerSettings.close();}});
+$('#print-song')?.addEventListener('click',()=>{stopScroll();readerSettings?.close();window.print();});
 const input=$('#transpose-input');let toolSteps=0;
 function updateTool(){if(!input)return;$('#transpose-result').textContent=transposeText(input.value,toolSteps);$('#tool-offset').textContent=(toolSteps>0?'+':'')+toolSteps;}
 input?.addEventListener('input',updateTool);$('#tool-up')?.addEventListener('click',()=>{toolSteps++;updateTool();});$('#tool-down')?.addEventListener('click',()=>{toolSteps--;updateTool();});$('#tool-reset')?.addEventListener('click',()=>{toolSteps=0;updateTool();});updateTool();

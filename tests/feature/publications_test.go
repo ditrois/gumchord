@@ -17,9 +17,9 @@ import (
 	"time"
 )
 
-func publicationFixture(t *testing.T, count int) *laraveltest.Client {
+func publicationFixture(t testing.TB, count int, options ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
-	c := tests.New(t)
+	c := tests.New(t, options...)
 	c.TravelTo(time.Date(2026, 12, 8, 0, 0, 0, 0, actions.PublicationZone))
 	input := []actions.SongInput{}
 	for i := 0; i < count; i++ {

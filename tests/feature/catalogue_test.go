@@ -17,7 +17,7 @@ func TestCatalogueAndChordReader(t *testing.T) {
 	c := tests.New(t)
 	c.Seed("demo")
 	c.Get("/").AssertOK().AssertSee("Cari lagunya.").AssertDontSee("Mulai dari sini.").AssertDontSee("Kenalan lewat lagu.")
-	c.Get("/chord/pulang-pelan-pelan").AssertOK().AssertSee("GumChord Sessions").AssertSeeHTML(`data-original="C"`).AssertSee("Mulai autoscroll")
+	c.Get("/chord/pulang-pelan-pelan").AssertOK().AssertSee("GumChord Sessions").AssertSeeHTML(`data-original="C"`).AssertSee("Autoscroll")
 	c.Get("/artis").AssertOK().AssertSee("Ruang Senja")
 	c.Get("/artis/ruang-senja").AssertOK().AssertSee("Nada Pertama").AssertDontSee("Kopi dan Cerita")
 	for _, path := range []string{"/tools/transpose", "/tersimpan", "/tentang", "/robots.txt", "/up"} {

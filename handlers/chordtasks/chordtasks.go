@@ -4,6 +4,7 @@ import (
 	"app/actions"
 	"app/handlers/admin"
 	"app/models"
+	"app/support/references"
 	"fmt"
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -15,6 +16,8 @@ type row struct {
 	ID, RawID, Views              int64
 	Revision                      int
 	Title, ArtistName, YouTubeURL string
+	ResearchNotes                 string
+	References                    []references.Part `db:"-"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -45,9 +48,12 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	views := `coalesce((select y.views from youtube_snapshots y where y.song_id=s.id and y.youtube_url=s.youtube_url order by y.captured_on desc,y.id desc limit 1),-1)`
-	rows, err := db.Select[row](r, `select s.id,s.title,s.revision,s.youtube_url,`+models.ArtistNames+` as artist_name,`+views+` as views,coalesce((select max(rc.id) from raw_chords rc where rc.song_id=s.id),0) as raw_id`+from+where+" order by views desc,s.id limit ? offset ?", append(args, 24, (page-1)*24)...)
+	rows, err := db.Select[row](r, `select s.id,s.title,s.revision,s.youtube_url,s.research_notes,`+models.ArtistNames+` as artist_name,`+views+` as views,coalesce((select max(rc.id) from raw_chords rc where rc.song_id=s.id),0) as raw_id`+from+where+" order by views desc,s.id limit ? offset ?", append(args, 24, (page-1)*24)...)
 	if err != nil {
 		return web.Fail(err)
+	}
+	for i := range rows {
+		rows[i].References = references.Parse(rows[i].ResearchNotes)
 	}
 	p := admin.Page{Title: "Tugas buat chord — GumChord", Active: "chordtasks", Total: total}
 	admin.PageLinks(&p, "/tugas-buat-chord", page)

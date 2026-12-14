@@ -8,6 +8,7 @@ import (
 	"app/handlers/backlog"
 	"app/handlers/chordpreviews"
 	"app/handlers/chordtasks"
+	"app/handlers/publicationretries"
 	"app/handlers/publications"
 	"app/handlers/sessions"
 	"app/handlers/youtubesnapshots"
@@ -20,7 +21,7 @@ import (
 )
 
 func Admin(route *routing.Router, cfg *config.Config) {
-	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(r *routing.Router) {
+	route.Middleware(middleware.StudioGuest{}).Group(func(r *routing.Router) {
 		r.Get("/admin/login", sessions.Create).Name("login")
 		r.Post("/admin/login", sessions.Store).Middleware(framework.ThrottlePerMinute(10).WithBucket("admin-login"))
 	})
@@ -33,6 +34,7 @@ func Admin(route *routing.Router, cfg *config.Config) {
 		r.Get("/", admin.Index).Name("dashboard")
 		r.Get("/publications", publications.Index)
 		r.Post("/publications", publications.Update)
+		r.Post("/publications/{slot}/retries", publicationretries.Store)
 		r.Get("/chord-review", chordtasks.ReviewIndex)
 		r.Get("/chord-review/{song}", chordtasks.ReviewShow)
 		r.Post("/chord-review/{song}", chordtasks.ReviewStore)
