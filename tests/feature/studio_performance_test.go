@@ -62,6 +62,7 @@ func TestBatchedPublicationValidationKeepsOptionalReviewRules(t *testing.T) {
 		"update songs set reviewed_on='2026-12-08' where slug='schedule-2'",
 		"update songs set reviewer='Synthetic reviewer',reviewed_on='2026-12-09' where slug='schedule-3'",
 		"update songs set reviewer='Synthetic reviewer',reviewed_on='2026-12-08' where slug='schedule-4'",
+		"update songs set release_year=100 where slug='schedule-5'",
 	} {
 		if _, err := db.Exec(c.Context(), q); err != nil {
 			t.Fatal(err)
@@ -71,7 +72,7 @@ func TestBatchedPublicationValidationKeepsOptionalReviewRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(blocks) != 3 {
+	if len(blocks) != 4 {
 		t.Fatalf("review requirements changed during batching: %+v", blocks)
 	}
 }

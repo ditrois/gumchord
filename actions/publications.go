@@ -150,7 +150,7 @@ func publicationCandidatePage(ctx context.Context, includePending bool, page int
 			reviewBlocked[raw.SongID] = true
 		}
 	}
-	validators := map[[2]bool]validation.Validator{}
+	validators := map[[3]bool]validation.Validator{}
 	eligible := []publicationSong{}
 	blocked := []PublicationBlock{}
 	for _, s := range rows {
@@ -163,7 +163,7 @@ func publicationCandidatePage(ctx context.Context, includePending bool, page int
 		if reviewBlocked[s.ID] {
 			reason = "Latest raw material needs review before publication."
 		} else {
-			key := [2]bool{s.Reviewer != "", s.ReviewedOn != ""}
+			key := [3]bool{s.Reviewer != "", s.ReviewedOn != "", s.ReleaseYear != 0}
 			validator, ok := validators[key]
 			if !ok {
 				validator = validation.Validator{Rules: s.SongChanges.rules(true)}
