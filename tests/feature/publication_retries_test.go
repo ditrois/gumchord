@@ -56,26 +56,56 @@ func TestPublicationFillsNewReadyStockWithoutChangingTargetOrExistingSlots(t *te
 	c.AssertDatabaseCount("publication_slots", plan.Target)
 }
 
-func TestPublicationPausedAndEmptyPoolDoNotFillOrInventReadyStock(t *testing.T) {
+func TestPublicationRefillsFromOneSourceOnlyAfterResuming(t *testing.T) {
 	c := publicationFixture(t, 60)
 	if _, err := db.Exec(c.Context(), "update songs set status='draft' where slug<>'schedule-0'"); err != nil {
 		t.Fatal(err)
 	}
 	first := savedPublicationPlan(t, c)
-	if _, err := db.Exec(c.Context(), "update songs set status='ready' where chord_reference_url=''"); err != nil {
-		t.Fatal(err)
-	}
 	tickPublication(t, c)
 	c.AssertDatabaseCount("publication_slots", 1)
 	if err := actions.SetPublicationState(c.Context(), false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(c.Context(), "update songs set status='ready'"); err != nil {
+	if _, err := db.Exec(c.Context(), "update songs set status='ready' where chord_reference_url=''"); err != nil {
 		t.Fatal(err)
 	}
 	tickPublication(t, c)
 	c.AssertDatabaseCount("publication_slots", 1)
+	if err := actions.SetPublicationState(c.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	tickPublication(t, c)
+	c.AssertDatabaseCount("publication_slots", first.Target)
 	c.AssertDatabaseHas("publication_days", db.Values{"day": first.Day, "target": first.Target})
+	c.AssertDatabaseHas("publication_slots", db.Values{"id": first.Slots[0].ID, "scheduled_at": first.Slots[0].ScheduledAt})
+}
+
+func TestPublicationRetryPrefersOtherSourceUntilItRunsOut(t *testing.T) {
+	c := publicationFixture(t, 4)
+	if _, err := db.Exec(c.Context(), "update songs set chord_reference_url='' where slug<>'schedule-3'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(c.Context(), "update songs set status='draft' where slug='schedule-3'"); err != nil {
+		t.Fatal(err)
+	}
+	plan := savedPublicationPlan(t, c)
+	old := plan.Slots[0]
+	if _, err := db.Exec(c.Context(), "update publication_slots set status='skipped' where id=?", old.ID); err != nil {
+		t.Fatal(err)
+	}
+	u := adminUser(c)
+	path := fmt.Sprintf("/admin/publications/%d/retries", old.ID)
+	form := url.Values{"revision": {fmt.Sprint(old.Revision)}}
+	if _, err := db.Exec(c.Context(), "update songs set status='ready' where slug='schedule-3'"); err != nil {
+		t.Fatal(err)
+	}
+	c.ActingAs(&u).Post(path, form).AssertInvalid("publication")
+	if _, err := db.Exec(c.Context(), "update songs set status='draft' where slug='schedule-3'"); err != nil {
+		t.Fatal(err)
+	}
+	c.ActingAs(&u).Post(path, form).AssertValid().AssertRedirect("/admin/publications")
+	c.AssertDatabaseHas("publication_slots", db.Values{"retry_of": old.ID, "status": "pending", "pool": "manual"})
 }
 
 func TestAdminRetriesSkippedPublicationWithFreshRevisionAndPreservesHistory(t *testing.T) {

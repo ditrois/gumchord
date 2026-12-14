@@ -34,8 +34,9 @@ The publication dashboard checks 24 Ready songs per page; pagination keeps every
 candidate reachable. New Ready stock can fill the saved daily target while the
 existing publication runner is enabled, without moving existing slots. An admin
 can retry a skipped or expired slot after reviewing its current revision; the
-original attempt remains in history. Ready checks, source balance, daily limits,
-and the ten-minute gap still apply. No new timer is installed by these changes.
+original attempt remains in history. The scheduler aims for a 50/50 source mix and
+fills unused slots from the other source when one runs out. Ready checks, daily
+limits, and the ten-minute gap still apply. No new timer is installed by these changes.
 
 Google comment sign-in cannot replace an active Studio session. Use a separate
 browser profile to comment while keeping Studio open; visitor accounts can still

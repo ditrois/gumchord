@@ -1,4 +1,4 @@
-> Arsip/preview alur lama, bukan task baru. Creator aktif sudah berpindah ke alur Prema → review Jyo di `docs/chord-workflow.md`. Kebijakan terbit saat ini adalah target acak 10–30/hari WITA, dua kelompok seimbang dan views tertinggi; angka 50 di arsip berikut tidak berlaku sebagai batas publikasi baru.
+> Arsip/preview alur lama, bukan task baru. Creator aktif sudah berpindah ke alur Prema → review Jyo di `docs/chord-workflow.md`. Kebijakan terbit saat ini adalah target acak 10–30/hari WITA dengan prioritas views tertinggi dan pembagian 50/50 jika stok kedua kelompok cukup. Slot tersisa diisi dari kelompok lain; angka 50 di arsip berikut tidak berlaku sebagai batas publikasi baru.
 
 Target **{{DATE}} (WITA): siapkan hingga {{MAX_SONGS}} lagu baru untuk Ready to Publish setelah lolos pemeriksaan kualitas** di [GumChord](https://gumchord.com), ditugaskan kepada @nyomanjyotisa.
 

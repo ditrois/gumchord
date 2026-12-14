@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"time"
 )
@@ -17,39 +18,16 @@ func fillPublicationPlan(ctx context.Context, plan PublicationPlan) (Publication
 		return plan, nil
 	}
 	counts, active := publicationPoolCounts(plan.Slots)
-	if active >= min(plan.Target, PublicationLimit) {
+	remaining := min(plan.Target, PublicationLimit) - active
+	if remaining <= 0 {
 		return plan, nil
 	}
 	songs, _, err := publicationCandidates(ctx, false)
 	if err != nil {
 		return plan, err
 	}
-	orderPublicationCandidates(songs)
-	selected := []publicationSong{}
-	for active+len(selected) < min(plan.Target, PublicationLimit) {
-		found := -1
-		for i, song := range songs {
-			pool := song.Pool
-			other := "manual"
-			if pool == "manual" {
-				other = "reference"
-			}
-			if counts[pool] <= counts[other] {
-				found = i
-				break
-			}
-		}
-		if found < 0 {
-			break
-		}
-		selected = append(selected, songs[found])
-		counts[songs[found].Pool]++
-		songs = append(songs[:found], songs[found+1:]...)
-	}
-	times := availablePublicationTimes(date.Now(ctx), len(selected), plan.Slots)
-	// Truncate selection in source order so a short day cannot unbalance its pools.
-	selected = selected[:len(times)]
-	orderPublicationCandidates(selected)
+	times := availablePublicationTimes(date.Now(ctx), min(remaining, len(songs)), plan.Slots)
+	selected := selectPublicationCandidates(songs, len(times), plan.Day, counts)
 	for i, song := range selected {
 		slot, err := insertPublicationSlot(ctx, plan.Day, song, times[i], 0)
 		if err != nil {
@@ -187,7 +165,13 @@ func RetryPublication(ctx context.Context, slotID int64, revision int) error {
 			other = "reference"
 		}
 		if counts[song.Pool] > counts[other] {
-			return invalidArtist("publication", "Jadwalkan kelompok sumber lainnya dahulu agar jumlah tetap seimbang.")
+			candidates, _, err := publicationCandidates(ctx, false)
+			if err != nil {
+				return err
+			}
+			if slices.ContainsFunc(candidates, func(candidate publicationSong) bool { return candidate.Pool == other }) {
+				return invalidArtist("publication", "Jadwalkan kelompok sumber lainnya dahulu agar jumlah tetap seimbang.")
+			}
 		}
 		times := availablePublicationTimes(date.Now(ctx), 1, plan.Slots)
 		if len(times) == 0 {

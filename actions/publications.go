@@ -241,7 +241,7 @@ func orderPublicationCandidates(songs []publicationSong) {
 	})
 }
 
-func balancedPublicationCandidates(songs []publicationSong, target int, day string) []publicationSong {
+func selectPublicationCandidates(songs []publicationSong, target int, day string, counts map[string]int) []publicationSong {
 	manual, reference := []publicationSong{}, []publicationSong{}
 	orderPublicationCandidates(songs)
 	for _, s := range songs {
@@ -251,16 +251,22 @@ func balancedPublicationCandidates(songs []publicationSong, target int, day stri
 			manual = append(manual, s)
 		}
 	}
-	count := min(target, len(songs), 2*min(len(manual), len(reference))+1)
-	m, r := count/2, count/2
-	if count%2 == 1 {
-		if day[len(day)-1]%2 == 0 && len(manual) > m || len(reference) == r {
-			m++
+	count := min(target, len(songs))
+	manualCount, referenceCount := counts["manual"], counts["reference"]
+	manualWinsTie := day[len(day)-1]%2 == 0
+	selected := make([]publicationSong, 0, count)
+	for range count {
+		preferManual := manualCount < referenceCount || (manualCount == referenceCount && manualWinsTie)
+		if len(reference) == 0 || (len(manual) > 0 && preferManual) {
+			selected = append(selected, manual[0])
+			manual = manual[1:]
+			manualCount++
 		} else {
-			r++
+			selected = append(selected, reference[0])
+			reference = reference[1:]
+			referenceCount++
 		}
 	}
-	selected := append(append([]publicationSong{}, manual[:m]...), reference[:r]...)
 	orderPublicationCandidates(selected)
 	return selected
 }
@@ -321,10 +327,8 @@ func publicationPlan(ctx context.Context, persist bool) (PublicationPlan, error)
 	}
 	plan.Eligible, plan.Blocked = len(candidates), blocked
 	plan.Target = PublicationMinimum + rand.IntN(PublicationLimit-PublicationMinimum+1)
-	candidates = balancedPublicationCandidates(candidates, plan.Target, day)
-	times := publicationTimes(now, len(candidates))
-	candidates = balancedPublicationCandidates(candidates, len(times), day)
-	times = times[:len(candidates)]
+	times := publicationTimes(now, min(plan.Target, len(candidates)))
+	candidates = selectPublicationCandidates(candidates, len(times), day, nil)
 	for i, at := range times {
 		s := candidates[i]
 		plan.Slots = append(plan.Slots, PublicationSlot{Pool: s.Pool, Day: day, SongID: s.ID, Title: s.Title, ArtistName: s.ArtistName, Slug: s.Slug, Revision: s.Revision, ChartRank: s.ChartRank, ContentHash: publicationHash(s), ScheduledAt: at, Status: "pending"})
