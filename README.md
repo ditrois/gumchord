@@ -44,6 +44,12 @@ open the Studio login form. Expired sessions require normal sign-in again.
 The reader keeps transpose, autoscroll and speed controls visible while scrolling;
 text size and print are available from the settings button.
 
+The sitemap emits `lastmod` only for recorded content changes that still match
+the published song. Unknown historical dates remain omitted. Its
+`X-GumChord-Sitemap-Dates` response header counts published songs with valid,
+missing, stale, invalid or future dates, so an empty result can be diagnosed
+without database access. Draft/Ready records and stored fingerprints are excluded.
+
 ## Tests
 
 ```sh
