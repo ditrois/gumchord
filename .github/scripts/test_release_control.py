@@ -329,6 +329,12 @@ class SubmissionTests(unittest.TestCase):
                 self.submit(receiver, lambda: verify())
         self.assertEqual([call[0] for call in receiver.calls], ["status"])
 
+    def test_recorded_failure_is_distinct_and_does_not_replay(self):
+        receiver = FakeReceiver([receipt("unknown"), receipt("queued"), receipt("failed")])
+        with self.assertRaises(release.RecordedFailure):
+            self.submit(receiver)
+        self.assertEqual([call[0] for call in receiver.calls], ["status", "deploy", "status"])
+
     def test_uncertain_write_or_failed_poll_never_causes_second_upload(self):
         for responses in [[receipt("unknown"), ValueError("timeout")],
                           [receipt("unknown"), receipt("queued"), receipt("failed", requires_operator=True)],

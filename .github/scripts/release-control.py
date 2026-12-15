@@ -24,6 +24,10 @@ SHA = re.compile(r"[a-f0-9]{40}")
 IN_FLIGHT = {"queued", "preparing", "offsite-backup", "migrations", "preflight", "switching"}
 
 
+class RecordedFailure(ValueError):
+    """The verified receiver returned an unsuccessful terminal receipt."""
+
+
 def require(value, message):
     if not value:
         raise ValueError(message)
@@ -177,6 +181,8 @@ def receipt_state(receipt, candidate, allow_unknown=False):
         return "absent"
     if stage == "active" and receipt["ok"] is True:
         return "recorded"
+    if stage == "failed" and receipt["ok"] is False:
+        raise RecordedFailure("Receiver recorded a failed deployment; do not replay")
     if stage in IN_FLIGHT and receipt["ok"] is False:
         return "inflight"
     raise ValueError("Uncertain or failed receipt; no retry or database restore authorized")
