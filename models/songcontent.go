@@ -10,9 +10,15 @@ import (
 	"go.laravel.com/db"
 )
 
+type SongContentHash struct {
+	Exact      string
+	Comparable string
+}
+
 // SongContentHashes excludes workflow/private fields and secondary live widgets.
-func SongContentHashes(ctx context.Context, ids []int64) (map[int64]string, error) {
-	out := map[int64]string{}
+func SongContentHashes(ctx context.Context, ids []int64) (map[int64]SongContentHash, error) {
+	out := map[int64]SongContentHash{}
+	newlines := strings.NewReplacer("\r\n", "\n", "\r", "\n")
 	for len(ids) > 0 {
 		n := min(len(ids), 500)
 		args := make([]any, n)
@@ -43,7 +49,23 @@ func SongContentHashes(ctx context.Context, ids []int64) (map[int64]string, erro
 			if err != nil {
 				return nil, err
 			}
-			out[id] = fmt.Sprintf("v1:%x", sha256.Sum256(data))
+			exact := fmt.Sprintf("v1:%x", sha256.Sum256(data))
+			changed := false
+			for _, field := range []*string{&song.Chordpro, &song.Summary, &song.Background, &song.PlayingNotes, &song.Credits, &song.RightsNote} {
+				if normalized := newlines.Replace(*field); normalized != *field {
+					*field = normalized
+					changed = true
+				}
+			}
+			comparable := exact
+			if changed {
+				normalized, err := json.Marshal(song)
+				if err != nil {
+					return nil, err
+				}
+				comparable = fmt.Sprintf("v1:%x", sha256.Sum256(normalized))
+			}
+			out[id] = SongContentHash{Exact: exact, Comparable: comparable}
 		}
 		ids = ids[n:]
 	}

@@ -301,7 +301,7 @@ func Sitemap(r *web.Request) *web.Response {
 			dates.invalid++
 		case changed.After(now):
 			dates.future++
-		case song.ContentHash != hashes[song.ID]:
+		case song.ContentHash != hashes[song.ID].Exact:
 			dates.stale++
 		default:
 			dates.valid++
