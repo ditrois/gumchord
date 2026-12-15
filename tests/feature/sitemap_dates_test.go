@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"app/actions"
+	"app/models"
 	"app/tests"
 	"crypto/sha256"
 	"encoding/xml"
@@ -286,4 +287,125 @@ func TestSitemapOmitsStaleInvalidAndFutureDates(t *testing.T) {
 	if got := sitemapDates(t, c)[loc]; got != "" {
 		t.Fatal("untracked content change must invalidate the old date")
 	}
+}
+
+func TestSitemapDateSurvivesRawReviewReadyAndScheduledPublication(t *testing.T) {
+	c, u, ids := rawQueueFixture(t, 1)
+	id := ids[0]
+	ctx := auth.WithUser(c.Context(), &u)
+	if _, err := db.Exec(ctx, "delete from song_content_dates where song_id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	rawID, err := actions.SubmitRawChord(ctx, id, actions.RawChordInput{
+		Revision: 1, Body: "[C]An original fixture line [G]returns home",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.AssertDatabaseCount("song_content_dates", 0)
+	s, err := db.SelectOne[struct {
+		ArtistID int64
+		Slug     string
+	}](c.Context(), "select artist_id,slug from songs where id=?", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := adminSongForm(s.ArtistID)
+	form.Set("slug", s.Slug)
+	form.Set("title", "Original queue 00")
+	form.Set("status", "draft")
+	form.Set("revision", "2")
+	form.Set("youtube_url", "https://www.youtube.com/watch?v=Video000000")
+	form.Set("summary", "An original practice summary.")
+	form.Set("background", "An original scene about a lantern returning home.")
+	form.Set("playing_notes", "Compare C to G, connect Am to F, and finish with G to C.")
+	form.Set("credits", "Original fixture author.")
+	form.Set("source_url", "https://example.invalid/original-song")
+	path := fmt.Sprintf("/admin/songs/%d", id)
+	c.ActingAs(&u).Post(path, form).AssertValid()
+	c.AssertDatabaseCount("song_content_dates", 1)
+	loc := "http://localhost:8510/chord/" + s.Slug
+	if _, exists := sitemapDates(t, c)[loc]; exists {
+		t.Fatal("private draft leaked into sitemap")
+	}
+	c.Travel(time.Hour)
+	if err := actions.ReviewRawChord(auth.WithUser(c.Context(), &u), id, rawID, 3); err != nil {
+		t.Fatal(err)
+	}
+	form.Set("revision", "3")
+	form.Set("status", "ready")
+	c.ActingAs(&u).Post(path, form).AssertValid()
+	if _, exists := sitemapDates(t, c)[loc]; exists {
+		t.Fatal("Ready song leaked into sitemap")
+	}
+	c.Travel(time.Hour)
+	savedPublicationPlan(t, c)
+	duePublications(t, c)
+	publication := tickPublication(t, c)
+	if publication == nil || publication.SongID != id {
+		t.Fatal("reviewed fixture was not published")
+	}
+	if got := sitemapDates(t, c)[loc]; got != "2026-12-08T01:00:00Z" {
+		t.Fatalf("publication lost or refreshed the observed edit date: %q", got)
+	}
+	c.Travel(time.Hour)
+	form.Set("status", "published")
+	form.Set("revision", fmt.Sprint(storedSong(t, c, s.Slug).Revision))
+	form.Set("playing_notes", "Compare the new F entry with C, then practice a G to C cadence.")
+	c.ActingAs(&u).Post(path, form).AssertValid()
+	if got := sitemapDates(t, c)[loc]; got != "2026-12-08T04:00:00Z" {
+		t.Fatalf("published substantive edit did not advance lastmod: %q", got)
+	}
+}
+
+func TestSitemapDateDiagnosticsCountOnlyPublishedSongsAndNeverExposeStoredValues(t *testing.T) {
+	c := tests.New(t)
+	c.TravelTo(contentDate)
+	inputs := []actions.SongInput{}
+	for _, status := range []string{"valid", "missing", "stale", "invalid", "future", "empty", "private"} {
+		input := song("date-status-" + status)
+		if status == "private" {
+			input.Status = "draft"
+		}
+		inputs = append(inputs, input)
+	}
+	if err := actions.ImportSongs(c.Context(), inputs); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := db.Select[int64](c.Context(), "select id from songs order by id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes, err := models.SongContentHashes(c.Context(), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, status := range []string{"valid", "missing", "stale", "invalid", "future", "empty", "private"} {
+		if status == "missing" {
+			continue
+		}
+		hash, changed := hashes[ids[i]], "2026-12-08T00:00:00Z"
+		switch status {
+		case "stale":
+			hash = "v1:outdated-private-fingerprint"
+		case "invalid", "private":
+			changed = "unparseable-private-value"
+		case "future":
+			changed = "2100-01-01T00:00:00Z"
+		case "empty":
+			changed = ""
+		}
+		if _, err := db.Exec(c.Context(), "insert into song_content_dates(song_id,content_hash,modified_at) values(?,?,?)", ids[i], hash, changed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	header := "valid=1; missing=1; stale=1; invalid=2; future=1"
+	c.NewBrowser().Get("/sitemap.xml").AssertOK().AssertHeader("X-GumChord-Sitemap-Dates", header).AssertHeaderMissing("Set-Cookie")
+	c.NewBrowser().Head("/sitemap.xml").AssertOK().AssertHeader("X-GumChord-Sitemap-Dates", header).AssertHeaderMissing("Set-Cookie")
+	response := c.NewBrowser().Get("/sitemap.xml").AssertOK()
+	response.AssertDontSee("date-status-private").AssertDontSee("outdated-private-fingerprint").AssertDontSee("unparseable-private-value")
+	if got := sitemapDates(t, c)["http://localhost:8510/chord/date-status-valid"]; got != "2026-12-08T00:00:00Z" {
+		t.Fatalf("valid record was not emitted: %q", got)
+	}
+	c.AssertDatabaseCount("song_content_dates", 6)
 }

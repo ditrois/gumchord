@@ -6,6 +6,7 @@ import (
 	"app/support/references"
 	"app/support/tuner"
 	"encoding/xml"
+	"fmt"
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -273,7 +274,8 @@ func Sitemap(r *web.Request) *web.Response {
 	songs, err := db.Select[struct {
 		ID                            int64
 		Slug, ContentHash, ModifiedAt string
-	}](r, "select s.id,s.slug,coalesce(d.content_hash,'') as content_hash,coalesce(d.modified_at,'') as modified_at from songs s left join song_content_dates d on d.song_id=s.id where s.status='published' order by s.slug")
+		HasRecord                     bool
+	}](r, "select s.id,s.slug,d.song_id is not null as has_record,coalesce(d.content_hash,'') as content_hash,coalesce(d.modified_at,'') as modified_at from songs s left join song_content_dates d on d.song_id=s.id where s.status='published' order by s.slug")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -288,9 +290,21 @@ func Sitemap(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	now := date.Now(r)
+	var dates struct{ valid, missing, stale, invalid, future int }
 	for _, song := range songs {
 		item := entry{Loc: root + "/chord/" + url.PathEscape(song.Slug)}
-		if changed, err := time.Parse(time.RFC3339, song.ModifiedAt); err == nil && changed.Year() >= 1 && !changed.After(now) && song.ContentHash == hashes[song.ID] {
+		changed, err := time.Parse(time.RFC3339, song.ModifiedAt)
+		switch {
+		case !song.HasRecord:
+			dates.missing++
+		case err != nil || changed.Year() < 1:
+			dates.invalid++
+		case changed.After(now):
+			dates.future++
+		case song.ContentHash != hashes[song.ID]:
+			dates.stale++
+		default:
+			dates.valid++
 			item.LastMod = changed.UTC().Format(time.RFC3339)
 		}
 		out.URLs = append(out.URLs, item)
@@ -306,7 +320,8 @@ func Sitemap(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.Text(xml.Header+string(data)).WithHeader("Content-Type", "application/xml; charset=utf-8")
+	return web.Text(xml.Header+string(data)).WithHeader("Content-Type", "application/xml; charset=utf-8").
+		WithHeader("X-GumChord-Sitemap-Dates", fmt.Sprintf("valid=%d; missing=%d; stale=%d; invalid=%d; future=%d", dates.valid, dates.missing, dates.stale, dates.invalid, dates.future))
 }
 func Robots(r *web.Request) *web.Response {
 	return web.Text("User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: " + strings.TrimRight(config.From(r).App.URL, "/") + "/sitemap.xml\n")
