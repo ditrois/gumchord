@@ -165,6 +165,56 @@ func TestSitemapDatesFollowSubstantiveEditorChangesAndKeepUnknownDatesEmpty(t *t
 	}
 }
 
+func TestSitemapIgnoresBrowserLineEndingChanges(t *testing.T) {
+	for _, test := range []struct {
+		name, initialDate string
+	}{
+		{name: "historical"},
+		{name: "dated", initialDate: "2026-12-08T00:15:00Z"},
+		{name: "stale"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := tests.New(t)
+			u := adminUser(c)
+			form := adminSongForm(artistID(t, c))
+			form.Set("status", "published")
+			form.Set("chordpro", "[C]Original first line\n[G]Original second line")
+			form.Set("background", "Original first paragraph\nOriginal second paragraph")
+			c.TravelTo(contentDate)
+			c.ActingAs(&u).Post("/admin/songs", form).AssertValid()
+			slug := form.Get("slug")
+			s := storedSong(t, c, slug)
+			switch test.name {
+			case "historical":
+				if _, err := db.Exec(c.Context(), "delete from song_content_dates where song_id=?", s.ID); err != nil {
+					t.Fatal(err)
+				}
+			case "stale":
+				if _, err := db.Exec(c.Context(), "update song_content_dates set content_hash=? where song_id=?", "stale", s.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			loc := "http://localhost:8510/chord/" + slug
+			path := fmt.Sprintf("/admin/songs/%d", s.ID)
+			c.Travel(time.Hour)
+			form.Set("revision", fmt.Sprint(s.Revision))
+			form.Set("chordpro", "[C]Original first line\r\n[G]Original second line")
+			form.Set("background", "Original first paragraph\r\nOriginal second paragraph")
+			c.ActingAs(&u).Post(path, form).AssertValid()
+			if got := sitemapDates(t, c)[loc]; got != test.initialDate {
+				t.Fatalf("line-ending round trip changed lastmod: %q, want %q", got, test.initialDate)
+			}
+			c.Travel(time.Hour)
+			form.Set("revision", fmt.Sprint(storedSong(t, c, slug).Revision))
+			form.Set("release_year", "2022")
+			c.ActingAs(&u).Post(path, form).AssertValid()
+			if got := sitemapDates(t, c)[loc]; got != "2026-12-08T02:15:00Z" {
+				t.Fatalf("meaningful metadata edit did not advance lastmod: %q", got)
+			}
+		})
+	}
+}
+
 func TestSitemapDatesIgnoreUnchangedImportsViewsAndReadOnlyRegeneration(t *testing.T) {
 	c := tests.New(t)
 	c.TravelTo(contentDate)
@@ -384,7 +434,7 @@ func TestSitemapDateDiagnosticsCountOnlyPublishedSongsAndNeverExposeStoredValues
 		if status == "missing" {
 			continue
 		}
-		hash, changed := hashes[ids[i]], "2026-12-08T00:00:00Z"
+		hash, changed := hashes[ids[i]].Exact, "2026-12-08T00:00:00Z"
 		switch status {
 		case "stale":
 			hash = "v1:outdated-private-fingerprint"
