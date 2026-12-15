@@ -84,6 +84,12 @@ the complete successful CI run for the current protected main commit. OVH
 verifies the public repository ID, signed workflow identity, and package hash.
 The separate manual release path still requires approval.
 
+The OVH gateway sends GumChord traffic to the primary loopback backend on
+port 18089. Deployment and rollback reserve port 18132 for GumChord's warm
+backend. Keep that port free for preflight. If the receiver records a failure,
+inspect the server journal, current process and cleanup state before starting a
+new release. Keep the original receipt for audit.
+
 Use the [private tracker and internal docs](https://github.com/ditrois/gumchord-private)
 for operational and user reports. Keep credentials, private catalogue exports,
 third-party lyrics, and personal data out of public PRs.

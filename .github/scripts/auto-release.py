@@ -191,6 +191,8 @@ def send(mode, candidate, digest, ci, context, pinned, package, recheck):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:], os.environ)
+    except release.RecordedFailure:
+        raise SystemExit("OVH recorded a failed GumChord deployment. Review the server logs and live release before a new deployment.") from None
     except AutomaticReleaseError as error:
         raise SystemExit(f"Automatic GumChord release stopped: {error}.") from None
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
