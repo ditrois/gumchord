@@ -86,7 +86,9 @@ func sitemapDates(t *testing.T, c *laraveltest.Client) map[string]string {
 		}
 		if item.Lastmod != "" {
 			if _, err := time.Parse(time.RFC3339, item.Lastmod); err != nil {
-				t.Fatalf("invalid timestamp: %q", item.Lastmod)
+				if _, dateErr := time.Parse(time.DateOnly, item.Lastmod); dateErr != nil {
+					t.Fatalf("invalid lastmod: %q", item.Lastmod)
+				}
 			}
 		}
 		out[item.Loc] = item.Lastmod
@@ -171,6 +173,7 @@ func TestSitemapIgnoresBrowserLineEndingChanges(t *testing.T) {
 	}{
 		{name: "historical"},
 		{name: "dated", initialDate: "2026-12-08T00:15:00Z"},
+		{name: "day-only", initialDate: "2026-12-08"},
 		{name: "stale"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -187,6 +190,10 @@ func TestSitemapIgnoresBrowserLineEndingChanges(t *testing.T) {
 			switch test.name {
 			case "historical":
 				if _, err := db.Exec(c.Context(), "delete from song_content_dates where song_id=?", s.ID); err != nil {
+					t.Fatal(err)
+				}
+			case "day-only":
+				if _, err := db.Exec(c.Context(), "update song_content_dates set modified_at=? where song_id=?", test.initialDate, s.ID); err != nil {
 					t.Fatal(err)
 				}
 			case "stale":
@@ -317,7 +324,10 @@ func TestSitemapOmitsStaleInvalidAndFutureDates(t *testing.T) {
 	c.ActingAs(&u).Post("/admin/songs", form).AssertValid()
 	id := storedSong(t, c, form.Get("slug")).ID
 	loc := "http://localhost:8510/chord/" + form.Get("slug")
-	for _, bad := range []string{"not-a-date", "2026-12-08 00:15:00", "2100-01-01T00:00:00Z", "0000-01-01T00:00:00Z"} {
+	for _, bad := range []string{
+		"not-a-date", "2026-12-08 00:15:00", "2100-01-01T00:00:00Z", "0000-01-01T00:00:00Z",
+		"2026-02-30", "2026-12-09", "0000-01-01",
+	} {
 		if _, err := db.Exec(c.Context(), "update song_content_dates set modified_at=? where song_id=?", bad, id); err != nil {
 			t.Fatal(err)
 		}
@@ -330,6 +340,12 @@ func TestSitemapOmitsStaleInvalidAndFutureDates(t *testing.T) {
 	}
 	if got := sitemapDates(t, c)[loc]; got != "2026-12-08T00:15:00Z" {
 		t.Fatalf("valid timezone must normalize to UTC, got %q", got)
+	}
+	if _, err := db.Exec(c.Context(), "update song_content_dates set modified_at=? where song_id=?", "2026-12-08", id); err != nil {
+		t.Fatal(err)
+	}
+	if got := sitemapDates(t, c)[loc]; got != "2026-12-08" {
+		t.Fatalf("day-only date must keep its original precision, got %q", got)
 	}
 	if _, err := db.Exec(c.Context(), "update songs set chordpro='[F]Untracked original change' where id=?", id); err != nil {
 		t.Fatal(err)
@@ -412,7 +428,7 @@ func TestSitemapDateDiagnosticsCountOnlyPublishedSongsAndNeverExposeStoredValues
 	c := tests.New(t)
 	c.TravelTo(contentDate)
 	inputs := []actions.SongInput{}
-	for _, status := range []string{"valid", "missing", "stale", "invalid", "future", "empty", "private"} {
+	for _, status := range []string{"valid", "day-only", "missing", "stale", "invalid", "future", "empty", "private"} {
 		input := song("date-status-" + status)
 		if status == "private" {
 			input.Status = "draft"
@@ -430,12 +446,14 @@ func TestSitemapDateDiagnosticsCountOnlyPublishedSongsAndNeverExposeStoredValues
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, status := range []string{"valid", "missing", "stale", "invalid", "future", "empty", "private"} {
+	for i, status := range []string{"valid", "day-only", "missing", "stale", "invalid", "future", "empty", "private"} {
 		if status == "missing" {
 			continue
 		}
 		hash, changed := hashes[ids[i]].Exact, "2026-12-08T00:00:00Z"
 		switch status {
+		case "day-only":
+			changed = "2026-12-08"
 		case "stale":
 			hash = "v1:outdated-private-fingerprint"
 		case "invalid", "private":
@@ -449,7 +467,7 @@ func TestSitemapDateDiagnosticsCountOnlyPublishedSongsAndNeverExposeStoredValues
 			t.Fatal(err)
 		}
 	}
-	header := "valid=1; missing=1; stale=1; invalid=2; future=1"
+	header := "valid=2; missing=1; stale=1; invalid=2; future=1"
 	c.NewBrowser().Get("/sitemap.xml").AssertOK().AssertHeader("X-GumChord-Sitemap-Dates", header).AssertHeaderMissing("Set-Cookie")
 	c.NewBrowser().Head("/sitemap.xml").AssertOK().AssertHeader("X-GumChord-Sitemap-Dates", header).AssertHeaderMissing("Set-Cookie")
 	response := c.NewBrowser().Get("/sitemap.xml").AssertOK()
@@ -457,5 +475,5 @@ func TestSitemapDateDiagnosticsCountOnlyPublishedSongsAndNeverExposeStoredValues
 	if got := sitemapDates(t, c)["http://localhost:8510/chord/date-status-valid"]; got != "2026-12-08T00:00:00Z" {
 		t.Fatalf("valid record was not emitted: %q", got)
 	}
-	c.AssertDatabaseCount("song_content_dates", 6)
+	c.AssertDatabaseCount("song_content_dates", 7)
 }

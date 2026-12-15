@@ -293,7 +293,11 @@ func Sitemap(r *web.Request) *web.Response {
 	var dates struct{ valid, missing, stale, invalid, future int }
 	for _, song := range songs {
 		item := entry{Loc: root + "/chord/" + url.PathEscape(song.Slug)}
-		changed, err := time.Parse(time.RFC3339, song.ModifiedAt)
+		layout := time.RFC3339
+		if len(song.ModifiedAt) == len(time.DateOnly) {
+			layout = time.DateOnly
+		}
+		changed, err := time.Parse(layout, song.ModifiedAt)
 		switch {
 		case !song.HasRecord:
 			dates.missing++
@@ -305,7 +309,7 @@ func Sitemap(r *web.Request) *web.Response {
 			dates.stale++
 		default:
 			dates.valid++
-			item.LastMod = changed.UTC().Format(time.RFC3339)
+			item.LastMod = changed.UTC().Format(layout)
 		}
 		out.URLs = append(out.URLs, item)
 	}
