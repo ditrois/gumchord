@@ -23,8 +23,9 @@ function updateChords(){document.querySelectorAll('.chord[data-original]').forEa
 document.querySelectorAll('[data-transpose]').forEach(el=>el.addEventListener('click',()=>{steps+=Number(el.dataset.transpose);updateChords();}));
 const font=$('#font-size');if(font){font.value=String(Math.max(14,Math.min(26,Number(store.get('gumchord:font',16))||16)));const update=()=>{$('#chord-sheet').style.fontSize=font.value+'px';store.set('gumchord:font',Number(font.value));};update();font.addEventListener('input',update);}
 const speed=$('#scroll-speed'),speedOutput=$('#scroll-speed-output');
-function updateSpeed(){if(speedOutput&&speed)speedOutput.textContent=(Number(speed.value)/100).toFixed(2).replace(/0$/,'');}
-document.querySelectorAll('[data-scroll-speed]').forEach(button=>button.addEventListener('click',()=>{if(!speed)return;speed.value=String(Math.max(5,Math.min(100,Number(speed.value)+Number(button.dataset.scrollSpeed)*5)));updateSpeed();}));
+function scrollSpeedValue(){const value=Number(speed?.value);return Number.isFinite(value)&&value>0?Math.max(5,Math.min(100,value)):20;}
+function updateSpeed(){if(speedOutput&&speed)speedOutput.textContent=(scrollSpeedValue()/100).toFixed(2).replace(/0$/,'');}
+document.querySelectorAll('[data-scroll-speed]').forEach(button=>button.addEventListener('click',()=>{if(!speed)return;speed.value=String(Math.max(5,Math.min(100,scrollSpeedValue()+Number(button.dataset.scrollSpeed)*5)));updateSpeed();}));
 updateSpeed();
 let scrolling=false,frame=0,lastTime=0,position=0,appliedY=0,touching=false;
 const scrollButton=$('#autoscroll');
@@ -33,7 +34,8 @@ function tick(time){
  if(!scrolling)return;
  if(touching||window.scrollY!==appliedY){position=appliedY=window.scrollY;lastTime=0;frame=requestAnimationFrame(tick);return;}
  const elapsed=lastTime?Math.min(time-lastTime,100):0;lastTime=time;
- position+=(Number($('#scroll-speed')?.value)||22)*elapsed/1000;
+ // Keep the familiar labels; 0.2 now moves at the former 0.1 pace (10px/s).
+ position+=scrollSpeedValue()/2*elapsed/1000;
  window.scrollTo({top:position,behavior:'instant'});appliedY=window.scrollY;
  const reader=$('#reader');
  if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2||(reader&&window.scrollY>=reader.offsetTop+reader.offsetHeight-180)){stopScroll();return;}
