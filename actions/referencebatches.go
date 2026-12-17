@@ -6,8 +6,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 )
 
 const MaxDirectReferenceBatch = 10
+const MaxDirectReferenceManifest = 5 << 20
 
 type DirectReferenceDraft struct {
 	ID, RawID          int64
@@ -26,8 +29,16 @@ type DirectReferenceDraft struct {
 }
 
 type DirectReferenceBatch struct {
-	Rows   []DirectReferenceDraft
-	Digest string
+	Rows         []DirectReferenceDraft
+	Digest       string
+	ManifestHash string
+}
+
+type DirectReferenceManifestEntry struct {
+	SongID      int64  `json:"song_id"`
+	SourceURL   string `json:"source_url"`
+	SourceTitle string `json:"source_title"`
+	Chart       string `json:"chart"`
 }
 
 type directReferenceChart struct {
@@ -51,8 +62,8 @@ func DirectReferenceIDs(input string) ([]int64, error) {
 	return ids, checkDirectReferenceIDs(ids)
 }
 
-func PreviewDirectReferences(ctx context.Context, ids []int64) (DirectReferenceBatch, error) {
-	batch, charts, err := fetchDirectReferenceBatch(ctx, ids)
+func PreviewDirectReferences(ctx context.Context, ids []int64, manifest io.Reader) (DirectReferenceBatch, error) {
+	batch, charts, err := prepareDirectReferenceBatch(ctx, ids, manifest)
 	if err != nil {
 		return DirectReferenceBatch{}, err
 	}
@@ -62,17 +73,20 @@ func PreviewDirectReferences(ctx context.Context, ids []int64) (DirectReferenceB
 	return batch, nil
 }
 
-func SaveDirectReferences(ctx context.Context, ids []int64, digest, permission string, userID int64) (DirectReferenceBatch, error) {
+func SaveDirectReferences(ctx context.Context, ids []int64, manifest io.Reader, digest, permission string, userID int64) (DirectReferenceBatch, error) {
 	permission = strings.TrimSpace(permission)
 	if userID < 1 || permission == "" || utf8.RuneCountInString(permission) > 500 || len(digest) != 64 {
 		return DirectReferenceBatch{}, holdReferenceBatch("Pratinjau dan catatan izin sumber diperlukan.")
 	}
-	batch, charts, err := fetchDirectReferenceBatch(ctx, ids)
+	batch, charts, err := prepareDirectReferenceBatch(ctx, ids, manifest)
 	if err != nil {
 		return DirectReferenceBatch{}, err
 	}
 	if batch.Digest != digest {
 		return DirectReferenceBatch{}, holdReferenceBatch("Data lagu atau isi bagan berubah sejak pratinjau. Buat pratinjau baru.")
+	}
+	if batch.ManifestHash != "" {
+		permission += "\nOperator-verified manifest SHA-256: " + batch.ManifestHash
 	}
 	return db.TransactionValue(ctx, func(ctx context.Context) (DirectReferenceBatch, error) {
 		if _, err := db.Exec(ctx, "update chord_workflow_lock set id=id where id=1"); err != nil {
@@ -92,12 +106,23 @@ func SaveDirectReferences(ctx context.Context, ids []int64, digest, permission s
 	})
 }
 
-func fetchDirectReferenceBatch(ctx context.Context, ids []int64) (DirectReferenceBatch, []directReferenceChart, error) {
+func prepareDirectReferenceBatch(ctx context.Context, ids []int64, manifest io.Reader) (DirectReferenceBatch, []directReferenceChart, error) {
 	if err := checkDirectReferenceIDs(ids); err != nil {
 		return DirectReferenceBatch{}, nil, err
 	}
 	var batch DirectReferenceBatch
 	var charts []directReferenceChart
+	var fileEntries []DirectReferenceManifestEntry
+	if manifest != nil {
+		content, err := io.ReadAll(io.LimitReader(manifest, MaxDirectReferenceManifest+1))
+		if err != nil || len(content) > MaxDirectReferenceManifest || !utf8.Valid(content) || jsonv2.Unmarshal(content, &fileEntries, jsonv2.RejectUnknownMembers(true)) != nil {
+			return DirectReferenceBatch{}, nil, holdReferenceBatch("Manifest harus berupa JSON valid (maksimum 5 MiB).")
+		}
+		if len(fileEntries) != len(ids) {
+			return DirectReferenceBatch{}, nil, holdReferenceBatch("Jumlah lagu pada manifest tidak sama dengan daftar ID.")
+		}
+		batch.ManifestHash = fmt.Sprintf("%x", sha256.Sum256(content))
+	}
 	seenSources := map[string]bool{}
 	for _, id := range ids {
 		row, err := directReferenceDraft(ctx, id)
@@ -111,9 +136,19 @@ func fetchDirectReferenceBatch(ctx context.Context, ids []int64) (DirectReferenc
 		batch.Rows = append(batch.Rows, row)
 	}
 	for i, row := range batch.Rows {
-		body, err := chordsource.Fetch(ctx, services.From(ctx).ChordHTTP, row.URL, row.Title, row.Artist)
-		if err != nil {
-			return DirectReferenceBatch{}, nil, holdReferenceBatch("Sumber lagu #%d tidak lulus pemeriksaan: %v", row.ID, err)
+		var body string
+		if manifest != nil {
+			entry := fileEntries[i]
+			if entry.SongID != row.ID || entry.SourceURL != row.URL || len(entry.SourceTitle) > 500 || !chordsource.MatchesIdentity(entry.SourceTitle, row.Title, row.Artist) {
+				return DirectReferenceBatch{}, nil, holdReferenceBatch("Identitas atau URL lagu #%d tidak sama dengan manifest.", row.ID)
+			}
+			body = entry.Chart
+		} else {
+			var err error
+			body, err = chordsource.Fetch(ctx, services.From(ctx).ChordHTTP, row.URL, row.Title, row.Artist)
+			if err != nil {
+				return DirectReferenceBatch{}, nil, holdReferenceBatch("Sumber lagu #%d tidak lulus pemeriksaan: %v", row.ID, err)
+			}
 		}
 		key, ok := researchFingerprint(body)
 		if !ok || len(body) > 400000 || !utf8.ValidString(body) || chartExcerpt.MatchString(body) {
@@ -127,7 +162,7 @@ func fetchDirectReferenceBatch(ctx context.Context, ids []int64) (DirectReferenc
 	if err != nil {
 		return DirectReferenceBatch{}, nil, err
 	}
-	batch.Digest = fmt.Sprintf("%x", sha256.Sum256(encoded))
+	batch.Digest = fmt.Sprintf("%x", sha256.Sum256(append(encoded, batch.ManifestHash...)))
 	return batch, charts, nil
 }
 
