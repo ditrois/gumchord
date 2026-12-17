@@ -7,6 +7,7 @@ import (
 	"app/handlers/adminsongs"
 	"app/handlers/backlog"
 	"app/handlers/chordpreviews"
+	"app/handlers/chordresearch"
 	"app/handlers/chordtasks"
 	"app/handlers/publicationretries"
 	"app/handlers/publications"
@@ -36,6 +37,7 @@ func Admin(route *routing.Router, cfg *config.Config) {
 		r.Post("/publications", publications.Update)
 		r.Post("/publications/{slot}/retries", publicationretries.Store)
 		r.Get("/chord-review", chordtasks.ReviewIndex)
+		r.Get("/chord-research", chordresearch.Index).Middleware(framework.ThrottlePerMinute(10).WithBucket("chord-research-survey"))
 		r.Get("/chord-review/{song}", chordtasks.ReviewShow)
 		r.Post("/chord-review/{song}", chordtasks.ReviewStore)
 		r.Get("/backlog", backlog.Index)
