@@ -5,6 +5,7 @@ import (
 	"app/handlers/admin"
 	"app/models"
 	"errors"
+	"io"
 	"strings"
 	"unicode/utf8"
 
@@ -20,6 +21,7 @@ type preview struct {
 	Permission string  `json:"permission"`
 	Expires    int64   `json:"expires"`
 	UserID     int64   `json:"user_id"`
+	File       bool    `json:"file"`
 }
 
 type page struct {
@@ -36,8 +38,9 @@ func Create(r *web.Request) *web.Response {
 func Store(r *web.Request) *web.Response {
 	r.Session().Forget(previewKey)
 	f, err := r.Bind[struct {
-		IDs        string `json:"song_ids"`
-		Permission string `json:"permission"`
+		IDs        string      `json:"song_ids"`
+		Permission string      `json:"permission"`
+		Manifest   *web.Upload `json:"manifest"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
@@ -50,33 +53,55 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return held(err)
 	}
-	batch, err := actions.PreviewDirectReferences(r, ids)
+	source, err := openManifest(f.Manifest)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if source != nil {
+		defer source.Close()
+	}
+	batch, err := actions.PreviewDirectReferences(r, ids, source)
 	if err != nil {
 		return held(err)
 	}
 	u := models.CurrentUser(r)
-	r.Session().Put(previewKey, preview{ids, batch.Digest, f.Permission, date.Now(r).Add(actions.DirectReferencePreviewLifetime).Unix(), u.ID})
+	r.Session().Put(previewKey, preview{ids, batch.Digest, f.Permission, date.Now(r).Add(actions.DirectReferencePreviewLifetime).Unix(), u.ID, f.Manifest != nil})
 	return render(page{Batch: batch})
 }
 
 func Update(r *web.Request) *web.Response {
 	f, err := r.Bind[struct {
-		Digest string `json:"digest"`
+		Digest   string      `json:"digest"`
+		Manifest *web.Upload `json:"manifest"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	p, ok := (r.Session().Value[preview](previewKey))
 	u := models.CurrentUser(r)
-	if !ok || p.UserID != u.ID || p.Expires <= date.Now(r).Unix() || p.Digest != f.Digest {
+	if !ok || p.UserID != u.ID || p.Expires <= date.Now(r).Unix() || p.Digest != f.Digest || p.File != (f.Manifest != nil) {
 		return render(page{Problem: "Pratinjau tidak cocok atau sudah kedaluwarsa. Buat pratinjau baru."}).WithStatus(409)
 	}
 	r.Session().Forget(previewKey)
-	batch, err := actions.SaveDirectReferences(r, p.IDs, p.Digest, p.Permission, p.UserID)
+	source, err := openManifest(f.Manifest)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if source != nil {
+		defer source.Close()
+	}
+	batch, err := actions.SaveDirectReferences(r, p.IDs, source, p.Digest, p.Permission, p.UserID)
 	if err != nil {
 		return held(err)
 	}
 	return render(page{Batch: batch, Saved: true})
+}
+
+func openManifest(upload *web.Upload) (io.ReadCloser, error) {
+	if upload == nil {
+		return nil, nil
+	}
+	return upload.Open()
 }
 
 func held(err error) *web.Response {

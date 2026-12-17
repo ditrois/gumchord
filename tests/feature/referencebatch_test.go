@@ -5,6 +5,8 @@ import (
 	"app/database/factories"
 	"app/models"
 	"app/services"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/webtest"
 )
 
 const batchPath = "/admin/chord-reference-batches"
@@ -124,7 +127,7 @@ func TestDirectReferenceBatchHoldsDriftAndDuplicates(t *testing.T) {
 			preview := operator.Post(batchPath, batchForm(ids...)).AssertOK()
 			digest := batchDigestField.FindStringSubmatch(preview.Body)[1]
 			if condition == "tampered_membership" {
-				if _, err := actions.SaveDirectReferences(ctx, ids[:1], digest, batchPermission, u.ID); err == nil {
+				if _, err := actions.SaveDirectReferences(ctx, ids[:1], nil, digest, batchPermission, u.ID); err == nil {
 					t.Fatal("saved a different set of song IDs")
 				}
 				c.AssertDatabaseCount("raw_chords", 0)
@@ -179,5 +182,78 @@ func TestDirectReferenceBatchInputIsExplicitAndBounded(t *testing.T) {
 	ids, err := actions.DirectReferenceIDs("22, 11\n4")
 	if err != nil || fmt.Sprint(ids) != "[22 11 4]" {
 		t.Fatalf("%v, %v", ids, err)
+	}
+}
+
+func TestDirectReferenceManifestPreviewAndSave(t *testing.T) {
+	for _, mode := range []string{"exact", "wrong_id", "wrong_reference", "wrong_title", "changed_bytes", "duplicate_field", "missing_file"} {
+		t.Run(mode, func(t *testing.T) {
+			c, admin, ids := rawQueueFixture(t, 2)
+			fixture := &batchSourceFixture{}
+			services.From(c.Context()).ChordHTTP = &http.Client{Transport: fixture}
+			rows := make([]actions.DirectReferenceManifestEntry, 2)
+			for i, id := range ids {
+				ref := fmt.Sprintf("https://chordtela.com/batch-%d", i)
+				if _, err := db.Exec(c.Context(), "update songs set chord_reference_url=? where id=?", ref, id); err != nil {
+					t.Fatal(err)
+				}
+				rows[i] = actions.DirectReferenceManifestEntry{SongID: id, SourceURL: ref, SourceTitle: fmt.Sprintf("Original Test Artist - Original queue %02d", i), Chart: completeResearchChart}
+			}
+			rows[1].Chart = "Dm G\nA second original test song.\nC G\nLeaves scatter beneath the window.\nAm F\nWe stop and listen to the wind."
+			switch mode {
+			case "wrong_id":
+				rows[1].SongID = ids[0]
+			case "wrong_reference":
+				rows[1].SourceURL += "-replacement"
+			case "wrong_title":
+				rows[1].SourceTitle = "Original queue 00 by another recording artist"
+			}
+			content, err := json.Marshal(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "duplicate_field" {
+				content = []byte(strings.Replace(string(content), `"song_id":`, fmt.Sprintf(`"song_id":%d,"song_id":`, ids[0]), 1))
+			}
+			file := webtest.File{Field: "manifest", Name: "approved-fixture.json", Content: content}
+			operator := c.ActingAs(&admin)
+			p := operator.Upload(batchPath, batchForm(ids...), file)
+			c.AssertDatabaseCount("raw_chords", 0)
+			if fixture.chartGets != 0 {
+				t.Fatal("manifest path did not stay offline")
+			}
+			if mode == "wrong_id" || mode == "wrong_reference" || mode == "wrong_title" || mode == "duplicate_field" {
+				p.AssertStatus(409)
+				return
+			}
+			hash := fmt.Sprintf("%x", sha256.Sum256(content))
+			p.AssertOK().AssertSee(hash).AssertDontSee("Leaves scatter").AssertDontSee(batchPermission)
+			digest := batchDigestField.FindStringSubmatch(p.Body)[1]
+			if mode == "missing_file" {
+				operator.Post(batchPath+"/apply", url.Values{"digest": {digest}}).AssertStatus(409)
+				c.AssertDatabaseCount("raw_chords", 0)
+				return
+			}
+			if mode == "changed_bytes" {
+				file.Content = append(content, '\n')
+			}
+			saved := operator.Upload(batchPath+"/apply", url.Values{"digest": {digest}}, file)
+			if mode == "changed_bytes" {
+				saved.AssertStatus(409)
+				c.AssertDatabaseCount("raw_chords", 0)
+				return
+			}
+			saved.AssertOK().AssertSee("2 bahan mentah tersimpan sebagai Draft privat").AssertSee(hash).AssertDontSee("Leaves scatter")
+			c.AssertDatabaseCount("raw_chords", 2)
+			c.AssertDatabaseCount("raw_chord_reviews", 0)
+			c.AssertDatabaseCount("publication_slots", 0)
+			for _, row := range rows {
+				c.AssertDatabaseHas("raw_chords", db.Values{"song_id": row.SongID, "origin": "reference", "body": row.Chart, "source_url": row.SourceURL, "permission_note": batchPermission + "\nOperator-verified manifest SHA-256: " + hash})
+				c.AssertDatabaseHas("songs", db.Values{"id": row.SongID, "status": "draft", "revision": 2, "chordpro": ""})
+			}
+			if fixture.chartGets != 0 {
+				t.Fatal("manifest save made a source request")
+			}
+		})
 	}
 }

@@ -87,6 +87,15 @@ the preview's IDs, revisions, source URLs, and chart hashes for 15 minutes.
 Any drift, ineligible row, or duplicate blocks the whole save. A successful
 batch creates only private raw-chord receipts for review, not Ready songs.
 
+If the server cannot reach a source but the operator can access it normally,
+the same form also accepts a private UTF-8 JSON array with `song_id`,
+`source_url`, `source_title`, and unmodified `chart` for each selected ID in
+that order. Check source permission, robots, recording identity and complete
+chart before making this file; never use it to override a source refusal.
+Preview still validates exact saved URLs, current Drafts, and duplicates.
+Reattach exactly the same file to save. Its SHA-256 binds the preview and is
+recorded on each private receipt; the server does not keep a separate upload.
+
 Studio → Review chord → Survei referensi chord shows the same private,
 read-only queue counts; opening it does not fetch or import anything.
 
