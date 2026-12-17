@@ -1,0 +1,31 @@
+{{template "admin.layout" .}}{{define "admin-content"}}
+<a class="back-link" href="/admin/chord-research">← Survei referensi chord</a>
+<h1>Impor batch referensi chord</h1>
+{{if .Problem}}<p role="alert">{{.Problem}} Tidak ada bahan mentah yang disimpan oleh percobaan ini.</p>{{end}}
+{{if .Batch.Rows}}
+{{if .Saved}}<p role="status" id="reference-batch-saved">{{len .Batch.Rows}} bahan mentah tersimpan sebagai Draft privat. Tidak ditandai Ready atau diterbitkan.</p>
+{{else}}<p role="status" id="reference-batch-preview">Pratinjau lulus untuk {{len .Batch.Rows}} lagu. Belum ada yang disimpan.</p>{{end}}
+<ol id="reference-batch-rows">
+{{range .Batch.Rows}}<li data-song-id="{{.ID}}" data-revision="{{.Revision}}" data-chart-hash="{{.Hash}}"{{if .RawID}} data-receipt-id="{{.RawID}}"{{end}}>
+  #{{.ID}} — {{.Title}} — {{.Artist}} · <a href="{{.URL}}" rel="noreferrer" target="_blank">Sumber</a>{{if .RawID}} · <a href="/admin/chord-review/{{.ID}}">Review Draft #{{.RawID}}</a>{{end}}
+</li>{{end}}
+</ol>
+{{if not .Saved}}
+<p>Pastikan bagan setiap lagu lengkap dan versi rekaman benar. Penyimpanan memeriksa ulang seluruh batch; satu perubahan membatalkan semua simpan.</p>
+<form class="admin-form" method="post" action="/admin/chord-reference-batches/apply">
+  {{csrfField}}<input type="hidden" name="digest" value="{{.Batch.Digest}}">
+  <button class="button dark-button" type="submit">Simpan batch sebagai Draft privat</button>
+</form>
+{{end}}
+{{else}}
+<p>Masukkan hingga 10 ID Draft yang sudah mempunyai URL referensi resmi. Jangan masukkan lagu yang ditahan. Pratinjau tidak menyimpan chord.</p>
+<form class="admin-form" method="post" action="/admin/chord-reference-batches">
+  {{csrfField}}
+  <label for="reference-batch-ids">ID lagu (dipisahkan koma atau baris)</label>
+  <textarea id="reference-batch-ids" name="song_ids" required maxlength="240" rows="3"></textarea>
+  <label for="reference-batch-permission">Catatan izin sumber</label>
+  <textarea id="reference-batch-permission" name="permission" required maxlength="500" rows="2"></textarea>
+  <button class="button dark-button" type="submit">Pratinjau batch (tanpa simpan)</button>
+</form>
+{{end}}
+{{end}}

@@ -11,6 +11,7 @@ import (
 	"app/handlers/chordtasks"
 	"app/handlers/publicationretries"
 	"app/handlers/publications"
+	"app/handlers/referencebatches"
 	"app/handlers/sessions"
 	"app/handlers/youtubesnapshots"
 	"app/middleware"
@@ -38,6 +39,9 @@ func Admin(route *routing.Router, cfg *config.Config) {
 		r.Post("/publications/{slot}/retries", publicationretries.Store)
 		r.Get("/chord-review", chordtasks.ReviewIndex)
 		r.Get("/chord-research", chordresearch.Index).Middleware(framework.ThrottlePerMinute(10).WithBucket("chord-research-survey"))
+		r.Get("/chord-reference-batches", referencebatches.Create)
+		r.Post("/chord-reference-batches", referencebatches.Store).Limits(web.Limits{Body: 4096, Fields: 3}).Middleware(framework.ThrottlePerMinute(3).WithBucket("chord-reference-batch-preview"))
+		r.Post("/chord-reference-batches/apply", referencebatches.Update).Limits(web.Limits{Body: 1024, Fields: 2}).Middleware(framework.ThrottlePerMinute(3).WithBucket("chord-reference-batch-apply"))
 		r.Get("/chord-review/{song}", chordtasks.ReviewShow)
 		r.Post("/chord-review/{song}", chordtasks.ReviewStore)
 		r.Get("/backlog", backlog.Index)
