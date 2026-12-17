@@ -1,5 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+test('public and Studio layouts use the same refreshed reader asset',async()=>{
+ const versions=await Promise.all(['layout.html','admin/layout.html'].map(async path=>{
+  const html=await readFile(new URL('../../resources/views/'+path,import.meta.url),'utf8');
+  const version=html.match(/src="\/assets\/site\.mjs\?v=([^"]+)"/)?.[1];
+  assert.ok(version,'reader asset must be versioned');assert.notEqual(version,'20261214-reader');return version;
+ }));
+ assert.equal(versions[0],versions[1]);
+});
 
 let fixtureID=0;
 class Control extends EventTarget {
@@ -9,14 +19,15 @@ class Control extends EventTarget {
  getAttribute(key){return this.attributes.get(key);}
 }
 
-async function reader(t,{round=false}={}){
- const button=new Control(),print=new Control(),speed={value:'22'},sheet={offsetTop:100,offsetHeight:10000};
+async function reader(t,{round=false,speedValue='20'}={}){
+ const button=new Control(),print=new Control(),speed={value:speedValue},speedOutput=new Control(),sheet={offsetTop:100,offsetHeight:10000};
+ const decrease=new Control(),increase=new Control();decrease.dataset={scrollSpeed:'-1'};increase.dataset={scrollSpeed:'1'};
  const document=new EventTarget();
  document.hidden=false;
  document.documentElement={dataset:{},scrollHeight:16000};
  document.body={classList:{contains:()=>false}};
- document.querySelector=selector=>({'#autoscroll':button,'#scroll-speed':speed,'#reader':sheet,'#print-song':print}[selector]??null);
- document.querySelectorAll=()=>[];
+ document.querySelector=selector=>({'#autoscroll':button,'#scroll-speed':speed,'#scroll-speed-output':speedOutput,'#reader':sheet,'#print-song':print}[selector]??null);
+ document.querySelectorAll=selector=>selector==='[data-scroll-speed]'?[decrease,increase]:[];
  const window=new EventTarget();
  window.scrollY=300;window.innerHeight=800;
  const writes=[];
@@ -32,8 +43,36 @@ async function reader(t,{round=false}={}){
  await import(script.href);
  function frame(time){const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback(time);}
  function event(name,properties={}){const event=new Event(name);for(const [key,value] of Object.entries(properties))Object.defineProperty(event,key,{value});window.dispatchEvent(event);}
- return {button,print,speed,sheet,document,window,frames,writes,frame,event,printed:()=>printed,start(){button.dispatchEvent(new Event('click'));}};
+ return {button,print,speed,speedOutput,decrease,increase,sheet,document,window,frames,writes,frame,event,printed:()=>printed,start(){button.dispatchEvent(new Event('click'));}};
 }
+
+test('default stays labelled 0.2 while moving at the former 0.1 pace',async t=>{
+ const r=await reader(t);assert.equal(r.speed.value,'20');assert.equal(r.speedOutput.textContent,'0.2');
+ r.start();r.frame(1000);for(let i=1;i<=10;i++)r.frame(1000+i*100);
+ assert.ok(Math.abs(r.window.scrollY-310)<0.001,'default must move 10 pixels per second, not 20');
+});
+
+for(const [value,label,pixels] of [[5,'0.05',2.5],[10,'0.1',5],[20,'0.2',10],[50,'0.5',25],[100,'1.0',50]])test(`speed ${label} uses half the former pace`,async t=>{
+ const r=await reader(t,{speedValue:String(value)});assert.equal(r.speedOutput.textContent,label);
+ r.start();r.frame(1000);for(let i=1;i<=10;i++)r.frame(1000+i*100);
+ assert.ok(Math.abs(r.window.scrollY-300-pixels)<0.001,`expected ${pixels} pixels per second`);
+});
+
+test('speed buttons keep their existing labels, increments and limits while running',async t=>{
+ const r=await reader(t);r.start();r.frame(1000);r.frame(1100);
+ r.increase.dispatchEvent(new Event('click'));assert.equal(r.speedOutput.textContent,'0.25');
+ const before=r.window.scrollY;r.frame(1200);assert.ok(Math.abs(r.window.scrollY-before-1.25)<0.001);
+ for(let i=0;i<40;i++)r.decrease.dispatchEvent(new Event('click'));
+ assert.equal(r.speed.value,'5');assert.equal(r.speedOutput.textContent,'0.05');
+ for(let i=0;i<40;i++)r.increase.dispatchEvent(new Event('click'));
+ assert.equal(r.speed.value,'100');assert.equal(r.speedOutput.textContent,'1.0');
+ assert.equal(r.button.getAttribute('aria-pressed'),'true');
+});
+
+for(const value of ['', 'invalid', 'Infinity', '0'])test(`invalid speed ${JSON.stringify(value)} falls back to the slower default`,async t=>{
+ const r=await reader(t,{speedValue:value});r.start();r.frame(1000);r.frame(1100);
+ assert.equal(r.speedOutput.textContent,'0.2');assert.ok(Math.abs(r.window.scrollY-301)<0.001);
+});
 
 for(const direction of [700,120])test(`wheel scrolling to ${direction} keeps autoscroll active and continues from the new position`,async t=>{
  const r=await reader(t);r.start();r.frame(1000);r.frame(1100);
@@ -71,10 +110,10 @@ test('keyboard navigation and external scrollbar movements keep autoscroll activ
 test('fractional progress survives browsers rounding programmatic scroll positions',async t=>{
  const r=await reader(t,{round:true});r.start();r.frame(1000);
  for(let i=1;i<=60;i++)r.frame(1000+i*16);
- assert.ok(r.window.scrollY>=320&&r.window.scrollY<=322,'subpixel progress was discarded');
- r.speed.value='8';const before=r.window.scrollY;
+ assert.ok(r.window.scrollY>=309&&r.window.scrollY<=311,'subpixel progress was discarded');
+ r.speed.value='5';const before=r.window.scrollY;
  for(let i=1;i<=60;i++)r.frame(1960+i*16);
- assert.ok(r.window.scrollY>=before+7&&r.window.scrollY<=before+9);
+ assert.ok(r.window.scrollY>=before+2&&r.window.scrollY<=before+3,'the slowest setting must still advance on rounded browsers');
 });
 
 test('button, Escape, backgrounding, printing and the reader end still stop autoscroll',async t=>{
