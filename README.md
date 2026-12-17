@@ -79,6 +79,14 @@ methods). No unsupported source-analysis success is claimed.
 
 ## Reviewed reference batches
 
+Studio → Review chord → Survei referensi chord → Impor batch handles up to
+ten exact IDs with saved, allowed direct reference URLs. Confirm chart and
+recording completeness and enter the source permission note before preview.
+Preview does not change any songs. Save is bound to the admin's session and
+the preview's IDs, revisions, source URLs, and chart hashes for 15 minutes.
+Any drift, ineligible row, or duplicate blocks the whole save. A successful
+batch creates only private raw-chord receipts for review, not Ready songs.
+
 Studio → Review chord → Survei referensi chord shows the same private,
 read-only queue counts; opening it does not fetch or import anything.
 
