@@ -186,7 +186,7 @@ func Extract(reader io.Reader, title, artist string) (string, error) {
 		}
 	}
 	visit(doc)
-	if normalize(title) == "" || normalize(artist) == "" || !strings.Contains(" "+normalize(pageTitle)+" ", " "+normalize(title)+" ") || !strings.Contains(" "+normalize(pageTitle)+" ", " "+normalize(artist)+" ") {
+	if !MatchesIdentity(pageTitle, title, artist) {
 		return "", fmt.Errorf("source title does not establish this exact artist/song; verify manually")
 	}
 	if len(blocks) != 1 {
@@ -197,6 +197,12 @@ func Extract(reader io.Reader, title, artist string) (string, error) {
 		return "", fmt.Errorf("source block has no recognizable chord or exceeds size limit")
 	}
 	return body, nil
+}
+
+func MatchesIdentity(pageTitle, title, artist string) bool {
+	page := " " + normalize(pageTitle) + " "
+	title, artist = normalize(title), normalize(artist)
+	return title != "" && artist != "" && strings.Contains(page, " "+title+" ") && strings.Contains(page, " "+artist+" ")
 }
 
 func normalize(s string) string {

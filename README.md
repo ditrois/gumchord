@@ -77,6 +77,38 @@ and the CGO-free build. Go vulnerability checks currently cover module versions,
 not source-level reachability (the current analyzer cannot load Go 1.27 generic
 methods). No unsupported source-analysis success is claimed.
 
+## Reviewed reference batches
+
+Studio → Review chord → Survei referensi chord shows the same private,
+read-only queue counts; opening it does not fetch or import anything.
+
+`go run . chord-references:survey --bucket=text_candidate --limit=60` lists
+candidate links, identities, and revisions in view order, without chart text.
+The `no_reference` bucket prioritizes songs that still need research. A
+`text_candidate` is a link worth checking, not a validated reference.
+
+For sources already recorded in private song research notes, prepare a private
+JSON array outside this checkout. Each entry has `song_id`, `revision`,
+`source_url` (the exact saved link), `source_title` (the actual page title),
+`version_evidence` (why the arrangement matches), `complete` (true only after
+checking the whole chart) and `chart` (the unchanged chart text, with no source
+header). Leave unverified recordings, missing lyrics and excerpts out. A model
+can help triage metadata, but the manifest is an operator's review, not evidence
+that permission or musical accuracy was established automatically.
+
+```sh
+go run . chord-references:stage /path/to/private-reviewed-charts.json
+```
+
+The default is a read-only check with song IDs, dispositions and the manifest
+digest, never lyrics. For a separately authorized write, use the same file
+with `--apply --sha256=<preview-digest> --permission-note='<approved scope>'`.
+A held row blocks the entire batch. The command rechecks stored links, song
+revisions, prior submissions and duplicate lyrics before saving, and returns
+raw receipt IDs. It never fetches URLs, changes the stored reference field,
+marks songs reviewed or Ready, or publishes. An unchanged rerun reports its
+existing receipts. Use Studio to review the private drafts after staging.
+
 ## Deployment boundary
 
 This is the sole production code source. The automatic release workflow checks

@@ -96,16 +96,28 @@ func saveRawChord(ctx context.Context, songID int64, revision int, origin, body,
 		if raw.ID != 0 && (origin != "reference" || raw.SourceURL == sourceURL) {
 			return 0, ErrEditConflict
 		}
-		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
-		result, err := db.Exec(ctx, `insert into raw_chords(song_id,origin,body,source_url,content_hash,permission_note,submitted_by,song_revision,captured_at)values(?,?,?,?,?,?,?,?,?)`, songID, origin, body, sourceURL, hash, permission, userID, revision+1, date.Now(ctx).Unix())
-		if err != nil {
-			return 0, err
-		}
-		if _, err := db.Exec(ctx, "update songs set revision=revision+1,updated_at=? where id=? and revision=?", date.Now(ctx).UTC().Format("2006-01-02 15:04:05"), songID, revision); err != nil {
-			return 0, err
-		}
-		return result.LastInsertId()
+		return insertRawChord(ctx, songID, revision, origin, body, sourceURL, permission, userID)
 	})
+}
+
+func insertRawChord(ctx context.Context, songID int64, revision int, origin, body, sourceURL, permission string, userID *int64) (int64, error) {
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+	result, err := db.Exec(ctx, `insert into raw_chords(song_id,origin,body,source_url,content_hash,permission_note,submitted_by,song_revision,captured_at)values(?,?,?,?,?,?,?,?,?)`, songID, origin, body, sourceURL, hash, permission, userID, revision+1, date.Now(ctx).Unix())
+	if err != nil {
+		return 0, err
+	}
+	updated, err := db.Exec(ctx, "update songs set revision=revision+1,updated_at=? where id=? and revision=?", date.Now(ctx).UTC().Format("2006-01-02 15:04:05"), songID, revision)
+	if err != nil {
+		return 0, err
+	}
+	n, err := updated.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if n != 1 {
+		return 0, ErrEditConflict
+	}
+	return result.LastInsertId()
 }
 
 func ReviewRawChord(ctx context.Context, songID, rawID int64, revision int) error {

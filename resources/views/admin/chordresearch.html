@@ -1,0 +1,11 @@
+{{template "admin.layout" .}}{{define "admin-content"}}
+<a class="back-link" href="/admin/chord-review">← Antrean review chord</a>
+<h1>Survei referensi chord</h1>
+<p>Survei privat, hanya baca. Tidak membuka sumber, mengimpor bagan, atau mengubah status lagu.</p>
+<dl>
+  <dt>Kandidat tautan teks (belum diperiksa)</dt><dd id="research-text-candidates">{{index .Counts "text_candidate"}}</dd>
+  <dt>Hanya tautan lain atau otomatis</dt><dd id="research-other-links">{{index .Counts "other_links"}}</dd>
+  <dt>Tanpa tautan referensi</dt><dd id="research-no-reference">{{index .Counts "no_reference"}}</dd>
+</dl>
+<p>Kandidat bukan persetujuan impor. Gunakan <code>chord-references:stage</code> untuk memeriksa manifest privat yang sudah ditinjau. Penyimpanan memerlukan langkah terpisah; lagu tetap Draft.</p>
+{{end}}
