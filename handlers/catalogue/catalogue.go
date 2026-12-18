@@ -35,6 +35,7 @@ type Page struct {
 	Total                                        int
 	ArtistCount                                  int
 	Heading, Intro, Previous, Next, SearchPath   string
+	Suggestion, SuggestionURL                    string
 }
 
 func base(r *web.Request, title, description, active string) Page {
@@ -100,9 +101,12 @@ func songList(r *web.Request, artist *models.Artist) *web.Response {
 		}
 	}
 	var err error
-	p.Songs, p.Total, err = models.Songs(r, models.Filters{Query: q, Artist: artistSlug, Page: page})
+	p.Songs, p.Total, p.Suggestion, err = models.SearchSongs(r, models.Filters{Query: q, Artist: artistSlug, Page: page})
 	if err != nil {
 		return web.Fail(err)
+	}
+	if p.Suggestion != "" {
+		p.SuggestionURL = p.SearchPath + "?" + url.Values{"q": {p.Suggestion}}.Encode()
 	}
 	if page > 1 && len(p.Songs) == 0 {
 		return web.Abort(http.StatusNotFound)
