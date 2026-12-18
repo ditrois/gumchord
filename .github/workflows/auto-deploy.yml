@@ -58,7 +58,7 @@ jobs:
           cache: false
       - name: Build from reviewed main without application credentials
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/gumchord-auto" .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -ldflags "-X app/support/releaseinfo.Commit=$CANDIDATE" -o "$RUNNER_TEMP/gumchord-auto" .
           python3 .github/scripts/build-release.py --binary "$RUNNER_TEMP/gumchord-auto" --public public \
             --migrations database/migrations/migrations.go --commit "$CANDIDATE" --output "$RUNNER_TEMP/gumchord-auto.tgz"
       - name: Submit once or verify only through signed, restricted SSH

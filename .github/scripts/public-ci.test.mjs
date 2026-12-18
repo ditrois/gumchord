@@ -30,6 +30,7 @@ test('automatic releases are eligible only for the exact successful main CI', ()
   assert.equal((workflow.match(/\bwrite\b/g) ?? []).length, 1);
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /-ldflags "-X app\/support\/releaseinfo\.Commit=\$CANDIDATE"/);
   const [, pre, end] = workflow.split(/(      - name: Submit once or verify only through signed, restricted SSH)/);
   assert.ok(pre && end);
   assert.doesNotMatch(pre, /secrets\./);
@@ -120,6 +121,7 @@ test('activation candidate is manual owner/main-only with explicit cutover, sche
   assert.equal((executable.match(/secrets\./g) ?? []).length, 1);
   assert.match(executable, /name: Recheck exact CI and main then use existing scoped receiver once\n        env:\n          GH_TOKEN: \$\{\{ github.token \}\}\n          OVH_DEPLOY_HOST: \$\{\{ vars.OVH_DEPLOY_HOST \}\}\n          OVH_DEPLOY_KNOWN_HOSTS: \$\{\{ vars.OVH_DEPLOY_KNOWN_HOSTS \}\}\n          OVH_DEPLOY_SSH_KEY: \$\{\{ secrets.OVH_DEPLOY_SSH_KEY \}\}/);
   assert.match(executable, /go-version: '1.27.5'/);
+  assert.match(executable, /-ldflags "-X app\/support\/releaseinfo\.Commit=\$CANDIDATE_SHA"/);
   for (const match of executable.matchAll(/uses: (\S+)@([^\s]+)/g)) assert.match(match[2], /^[a-f0-9]{40}$/);
   assert.match(executable, /run: python3 \.github\/scripts\/release-control\.py deploy/);
 });

@@ -2,6 +2,7 @@ package routes
 
 import (
 	"app/handlers/catalogue"
+	"app/handlers/releaseidentity"
 	"app/handlers/trendingsongs"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
@@ -10,6 +11,7 @@ import (
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
+	route.Get("/.well-known/gumchord-release", releaseidentity.Show)
 	route.Get("/", catalogue.Index)
 	route.Get("/chord", catalogue.Songs)
 	route.Get("/chord/{song}", catalogue.Show)
