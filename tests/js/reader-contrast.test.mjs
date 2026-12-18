@@ -32,6 +32,31 @@ test('reader headings meet small-text contrast in both themes, viewports and pri
    t.diagnostic(`${width}px ${theme} ${media}: ${rows[0].ratio.toFixed(2)}:1`);
   });
  }
+
+ await t.test('consecutive chords have a character of visible separation',async()=>{
+  await send('Page.setDocumentContent',{frameId:frameTree.frame.id,html:`<!doctype html>
+   <style>${css}</style><div class="chord-sheet">
+    <div class="lyric-line">
+     <span class="lyric-segment"><b class="chord">Dm</b><span>Original line</span></span>
+     <span class="lyric-segment"><b class="chord">Em</b><span> </span></span>
+     <span class="lyric-segment"><b class="chord">F</b><span>for this test</span></span>
+    </div>
+   </div>`});
+  for(const width of [390,1440])for(const media of ['screen','print']){
+   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await send('Emulation.setEmulatedMedia',{media});
+   const {result,exceptionDetails}=await send('Runtime.evaluate',{expression:`(() => {
+    const [, first, second] = document.querySelectorAll('.chord');
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    const firstRect = range.getBoundingClientRect();
+    const secondRect = second.getBoundingClientRect();
+    return {gap:secondRect.left-firstRect.right, fontSize:parseFloat(getComputedStyle(first).fontSize)};
+   })()`,returnByValue:true});
+   assert.equal(exceptionDetails,undefined);
+   assert.ok(result.value.gap>=result.value.fontSize*0.5,`${width}px ${media} chords touch`);
+  }
+ });
 });
 
 function measureContrast(){

@@ -49,3 +49,6 @@
 
 .reader-toolbar .transpose-control button,.scroll-control button{display:grid;place-items:center;padding:0;line-height:1}
 .reader-toolbar .transpose-control button svg,.scroll-control button svg{display:block;flex:none;width:16px;height:16px}
+
+/* Adjacent chord changes can have less than a character of lyric between them. */
+.lyric-line:not(.instrumental) .lyric-segment:has(+ .lyric-segment > .chord:not(.chord-spacer)) > .chord:not(.chord-spacer){padding-inline-end:1ch}
