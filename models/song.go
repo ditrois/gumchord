@@ -75,7 +75,12 @@ type Filters struct {
 const cardColumns = "s.language,s.id,s.title,s.slug,s.musical_key,s.genre,s.difficulty,s.featured," + ArtistNames + " as artist_name,a.slug as artist_slug"
 
 func Songs(ctx context.Context, f Filters) ([]SongCard, int, error) {
-	indexed := utf8.ValidString(f.Query) && utf8.RuneCountInString(f.Query) >= 3 && !strings.ContainsRune(f.Query, 0)
+	cards, total, _, err := SearchSongs(ctx, f)
+	return cards, total, err
+}
+
+func unrankedSongs(ctx context.Context, f Filters) ([]SongCard, int, error) {
+	indexed := useTrigramSearch(f.Query)
 	query, args := songListQuery(f, indexed)
 	total, err := db.SelectOne[int](ctx, "select count(*)"+query, args...)
 	if err != nil {
@@ -107,6 +112,10 @@ func Songs(ctx context.Context, f Filters) ([]SongCard, int, error) {
 	return rows, total, nil
 }
 
+func useTrigramSearch(query string) bool {
+	return utf8.ValidString(query) && utf8.RuneCountInString(query) >= 3 && !strings.ContainsRune(query, 0)
+}
+
 func songListQuery(f Filters, indexed bool) (string, []any) {
 	from := " from songs s join artists a on a.id=s.artist_id"
 	where := " where s.status='published'"
@@ -124,6 +133,13 @@ func songListQuery(f Filters, indexed bool) (string, []any) {
 			args = append(args, q, q, q, q)
 		}
 	}
+	filters, filterArgs := songFilterConditions(f)
+	return from + where + filters, append(args, filterArgs...)
+}
+
+func songFilterConditions(f Filters) (string, []any) {
+	var where string
+	var args []any
 	if f.Genre != "" {
 		where += " and s.genre=?"
 		args = append(args, f.Genre)
@@ -136,7 +152,7 @@ func songListQuery(f Filters, indexed bool) (string, []any) {
 		where += " and exists(select 1 from song_artist_credits ac join artists ca on ca.id=ac.artist_id where ac.song_id=s.id and ca.slug=?)"
 		args = append(args, f.Artist)
 	}
-	return from + where, args
+	return where, args
 }
 
 func SongBySlug(ctx context.Context, slug string) (Song, error) {

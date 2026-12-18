@@ -34,8 +34,12 @@ func TestSongSearchMigrationBackfillsOnlyPublishedSongs(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.AssertDatabaseCount("song_search", 1)
+	if err := db.Transaction(ctx, createSongSearchWords); err != nil {
+		t.Fatal(err)
+	}
+	c.AssertDatabaseCount("song_search_words", 1)
 	c.AssertDatabaseHas("songs", db.Values{"id": 1, "status": "published", "title": "Lentera Malam", "revision": 5, "chordpro": "[C]Original verse"})
-	for _, query := range []string{"ntera", "l Artist, Guest", "moni La", "nar Pa"} {
+	for _, query := range []string{"ntera", "l Artist, Guest", "moni La", "nar Pa", "Guest Lentera"} {
 		rows, total, err := models.Songs(ctx, models.Filters{Query: query})
 		if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != 1 {
 			t.Fatalf("search substring %q after backfill: %d rows, count %d, error %v", query, len(rows), total, err)
