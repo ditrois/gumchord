@@ -51,6 +51,89 @@ $('#reader-settings-open')?.addEventListener('click',()=>{stopScroll();readerSet
 $('#reader-settings-close')?.addEventListener('click',()=>readerSettings?.close());
 readerSettings?.addEventListener('click',event=>{if(event.target===readerSettings){const box=readerSettings.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)readerSettings.close();}});
 $('#print-song')?.addEventListener('click',()=>{stopScroll();readerSettings?.close();window.print();});
+
+const keepScreenAwake = $('#keep-screen-awake');
+if (keepScreenAwake) {
+ const status = $('#wake-lock-status');
+ const preference = 'gumchord:keep-screen-awake';
+ const wakeLock = navigator.wakeLock;
+ let lock;
+ let requesting = false;
+ let retryWhenSettled = false;
+ let pageActive = true;
+
+ const shouldStayAwake = () => keepScreenAwake.checked && pageActive && !document.hidden;
+ const updateStatus = () => {
+  if (!wakeLock) status.textContent = 'Browser ini tidak mendukung fitur layar tetap menyala.';
+  else if (!keepScreenAwake.checked) status.textContent = 'Layar mengikuti pengaturan perangkat.';
+  else if (lock && !lock.released) status.textContent = 'Layar tetap menyala selama halaman ini terlihat.';
+  else if (requesting) status.textContent = 'Mengaktifkan layar tetap menyala…';
+  else status.textContent = 'Layar mengikuti pengaturan perangkat. Coba aktifkan kembali.';
+ };
+
+ async function syncWakeLock() {
+  if (!shouldStayAwake()) {
+   const previous = lock;
+   lock = undefined;
+   updateStatus();
+   if (previous && !previous.released) await previous.release();
+   return;
+  }
+  if (lock && !lock.released) return;
+  if (requesting) {
+   retryWhenSettled = true;
+   return;
+  }
+
+  requesting = true;
+  updateStatus();
+  try {
+   const next = await wakeLock.request('screen');
+   if (!shouldStayAwake()) {
+    await next.release();
+    return;
+   }
+   lock = next;
+   next.addEventListener('release', () => {
+    if (lock === next) {
+     lock = undefined;
+     updateStatus();
+    }
+   }, {once: true});
+  } catch {
+   // Browsers can deny this request, for example in low-power mode.
+  } finally {
+   requesting = false;
+   updateStatus();
+   if (retryWhenSettled) {
+    retryWhenSettled = false;
+    syncWakeLock();
+   }
+  }
+ }
+
+ keepScreenAwake.disabled = !wakeLock;
+ keepScreenAwake.checked = !!wakeLock && store.get(preference, true) !== false;
+ $('#reader-wake-lock').hidden = false;
+ updateStatus();
+ if (wakeLock) {
+  keepScreenAwake.addEventListener('change', () => {
+   store.set(preference, keepScreenAwake.checked);
+   syncWakeLock();
+  });
+  document.addEventListener('visibilitychange', syncWakeLock);
+  window.addEventListener('pagehide', () => {
+   pageActive = false;
+   syncWakeLock();
+  });
+  window.addEventListener('pageshow', () => {
+   pageActive = true;
+   syncWakeLock();
+  });
+  syncWakeLock();
+ }
+}
+
 const input=$('#transpose-input');let toolSteps=0;
 function updateTool(){if(!input)return;$('#transpose-result').textContent=transposeText(input.value,toolSteps);$('#tool-offset').textContent=(toolSteps>0?'+':'')+toolSteps;}
 input?.addEventListener('input',updateTool);$('#tool-up')?.addEventListener('click',()=>{toolSteps++;updateTool();});$('#tool-down')?.addEventListener('click',()=>{toolSteps--;updateTool();});$('#tool-reset')?.addEventListener('click',()=>{toolSteps=0;updateTool();});updateTool();
