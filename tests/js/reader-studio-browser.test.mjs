@@ -19,6 +19,9 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   window.wakeLockRequests = [];
   Object.defineProperty(navigator, 'wakeLock', {value: {
    async request(type) {
+    if (sessionStorage.requireWakeLockGesture && !navigator.userActivation.isActive) {
+     throw new DOMException('A user gesture is required', 'NotAllowedError');
+    }
     const lock = new EventTarget();
     lock.type = type;
     lock.released = false;
@@ -82,6 +85,21 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  await wait(`document.querySelector('#reader-wake-lock')?.hidden===false`);
  assert.equal(await evaluate(`document.querySelector('#keep-screen-awake').checked`),false);
  assert.equal(await evaluate(`wakeLockRequests.length`),0);
+ await evaluate(`sessionStorage.requireWakeLockGesture = '1';localStorage.removeItem('gumchord:keep-screen-awake')`);
+ await send('Page.reload');
+ await wait(`document.querySelector('#wake-lock-status')?.textContent.includes('Ketuk halaman')`);
+ assert.equal(await evaluate(`wakeLockRequests.length`),0);
+ assert.equal(await evaluate(`document.querySelector('#keep-screen-awake').checked`),true);
+ const tapPoint=await evaluate(`(() => {
+  window.scrollTo({top:0,behavior:'instant'});
+  const {left,top,width,height}=document.querySelector('.song-heading .eyebrow').getBoundingClientRect();
+  return {x:left+Math.min(width/2,30),y:top+height/2};
+ })()`);
+ await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tapPoint]});
+ await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await wait(`document.querySelector('#wake-lock-status').textContent.includes('selama halaman')`);
+ assert.deepEqual(await evaluate(`wakeLockRequests.map(lock => [lock.type, lock.released])`),[['screen',false]]);
+ assert.equal(await evaluate(`localStorage.getItem('gumchord:keep-screen-awake')`),null);
  await send('Page.navigate',{url:url+'/admin/login'});await wait(`document.querySelector('#password')`);
  await evaluate(`document.querySelector('[name=email]').value='studio@example.invalid';document.querySelector('#password').value='Original-Fixture-Only-2026';document.querySelector('form.admin-form').requestSubmit()`);
  await wait(`location.pathname==='/admin/songs'&&document.querySelector('.admin-account')?.textContent.includes('Synthetic Studio')`);
