@@ -75,7 +75,8 @@ type Filters struct {
 const cardColumns = "s.language,s.id,s.title,s.slug,s.musical_key,s.genre,s.difficulty,s.featured," + ArtistNames + " as artist_name,a.slug as artist_slug"
 
 func Songs(ctx context.Context, f Filters) ([]SongCard, int, error) {
-	query, args := songListQuery(f)
+	indexed := utf8.ValidString(f.Query) && utf8.RuneCountInString(f.Query) >= 3 && !strings.ContainsRune(f.Query, 0)
+	query, args := songListQuery(f, indexed)
 	total, err := db.SelectOne[int](ctx, "select count(*)"+query, args...)
 	if err != nil {
 		return nil, 0, err
@@ -85,6 +86,8 @@ func Songs(ctx context.Context, f Filters) ([]SongCard, int, error) {
 	order := "s.id desc"
 	if f.FeaturedFirst {
 		order = "s.featured desc,s.id desc"
+	} else if indexed {
+		order = "song_search.rowid desc"
 	}
 	rows, err := db.Select[SongCard](ctx, "select "+cardColumns+query+" order by "+order+" limit ? offset ?", listArgs...)
 	if err != nil {
@@ -104,21 +107,21 @@ func Songs(ctx context.Context, f Filters) ([]SongCard, int, error) {
 	return rows, total, nil
 }
 
-func songListQuery(f Filters) (string, []any) {
+func songListQuery(f Filters, indexed bool) (string, []any) {
 	from := " from songs s join artists a on a.id=s.artist_id"
 	where := " where s.status='published'"
 	args := []any{}
 	if f.Query != "" {
 		q := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Query) + "%"
-		const matchesAlias = `exists(select 1 from song_artist_credits ac join artists ca on ca.id=ac.artist_id where ac.song_id=s.id and ca.aliases like ? escape '\')`
-		if utf8.ValidString(f.Query) && utf8.RuneCountInString(f.Query) >= 3 && !strings.ContainsRune(f.Query, 0) {
+		const matchesAlias = `(a.aliases like ? escape '\' or exists(select 1 from song_collaborators ac join artists ca on ca.id=ac.artist_id where ac.song_id=s.id and ca.aliases like ? escape '\'))`
+		if indexed {
 			from = " from song_search cross join songs s on s.id=song_search.rowid join artists a on a.id=s.artist_id"
 			// A quoted phrase preserves literal input. LIKE keeps the original case and per-alias semantics.
 			where += ` and song_search match ? and (song_search.title like ? escape '\' or song_search.artist_names like ? escape '\' or (song_search.aliases like ? escape '\' and ` + matchesAlias + `))`
-			args = append(args, `"`+strings.ReplaceAll(f.Query, `"`, `""`)+`"`, q, q, q, q)
+			args = append(args, `"`+strings.ReplaceAll(f.Query, `"`, `""`)+`"`, q, q, q, q, q)
 		} else {
 			where += ` and (s.title like ? escape '\' or ` + ArtistNames + ` like ? escape '\' or ` + matchesAlias + `)`
-			args = append(args, q, q, q)
+			args = append(args, q, q, q, q)
 		}
 	}
 	if f.Genre != "" {
