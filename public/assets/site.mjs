@@ -68,7 +68,7 @@ if (keepScreenAwake) {
   else if (!keepScreenAwake.checked) status.textContent = 'Layar mengikuti pengaturan perangkat.';
   else if (lock && !lock.released) status.textContent = 'Layar tetap menyala selama halaman ini terlihat.';
   else if (requesting) status.textContent = 'Mengaktifkan layar tetap menyala…';
-  else status.textContent = 'Layar mengikuti pengaturan perangkat. Coba aktifkan kembali.';
+  else status.textContent = 'Layar mengikuti pengaturan perangkat. Ketuk halaman untuk mencoba lagi.';
  };
 
  async function syncWakeLock() {
@@ -117,6 +117,17 @@ if (keepScreenAwake) {
  $('#reader-wake-lock').hidden = false;
  updateStatus();
  if (wakeLock) {
+  // Safari can require a direct user gesture after a load or a tab switch.
+  // The preference itself is handled by the checkbox's change event.
+  function retryOnInteraction(event) {
+   if (!event.isTrusted || !shouldStayAwake()) return;
+   if (event.target === keepScreenAwake || event.target.closest?.('label')?.control === keepScreenAwake) return;
+   if (requesting && !navigator.userActivation?.isActive) return;
+   syncWakeLock();
+  }
+
+  document.addEventListener('pointerup', retryOnInteraction, {capture: true, passive: true});
+  document.addEventListener('click', retryOnInteraction, {capture: true, passive: true});
   keepScreenAwake.addEventListener('change', () => {
    store.set(preference, keepScreenAwake.checked);
    syncWakeLock();
