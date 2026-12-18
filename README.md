@@ -50,6 +50,39 @@ the published song. Unknown historical dates remain omitted. Its
 missing, stale, invalid or future dates, so an empty result can be diagnosed
 without database access. Draft/Ready records and stored fingerprints are excluded.
 
+## Spotify Indonesia lifetime totals
+
+Fetch and store one current Kworb lifetime-totals snapshot with one source
+request:
+
+```sh
+go run . spotify:chart-totals:sync
+```
+
+The importer validates the page title, table shape, numeric values, Spotify IDs,
+source URLs and duplicate tracks before writing the snapshot transactionally.
+This snapshot does not edit songs, chord references, Ready status, or publication
+schedules, and it does not install a recurring job. If a saved, validated CSV is
+being imported instead, keep it outside the repository and use the UTC capture
+time; importing the same file with the same time is safe to repeat.
+
+After a snapshot is available, list missing-chord Drafts matched by exact
+normalized title and artist, ranked by charted Spotify streams. Ambiguous
+multiple-track matches are surfaced with their match count and are not written
+to any song. The existing YouTube-view survey and song ordering are unchanged.
+
+```sh
+go run . chord-references:spotify-survey --limit=50
+```
+
+```sh
+go run . spotify:chart-totals:import /path/to/private-kworb-chart-totals.csv 2026-12-18T03:07:20.070183Z
+```
+
+The table is indexed for ranking a captured snapshot by total charted streams
+and for reading an individual track's snapshot history. Apply the migrations to
+the intended SQLite database before importing.
+
 ## Tests
 
 ```sh

@@ -13,6 +13,7 @@ import (
 )
 
 const Source = "https://kworb.net/spotify/country/id_daily.html"
+const TotalsSource = "https://kworb.net/spotify/country/id_daily_totals.html"
 
 type Entry struct {
 	Rank                 int
