@@ -57,8 +57,8 @@ func SurveySpotifyChordResearch(ctx context.Context, offset, limit int) (Spotify
 		coalesce((select c.spotify_track_url from spotify_chart_total_snapshots c where `+match+` order by c.total_charted_streams desc,c.spotify_track_id limit 1),'') as spotify_track_url,
 		`+latestVideoViews+` as views from songs s join artists a on a.id=s.artist_id
 		where `+manualChordQueue+`
-		order by spotify_match_count desc,spotify_streams desc,views desc,s.id limit ? offset ?`,
-		latest.CapturedAt, latest.CapturedAt, latest.CapturedAt, latest.CapturedAt, limit, offset)
+		order by spotify_streams desc,views desc,s.id limit ? offset ?`,
+		latest.CapturedAt, latest.CapturedAt, latest.CapturedAt, limit, offset)
 	if err != nil {
 		return survey, err
 	}
