@@ -15,6 +15,22 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  const wait=async expression=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await delay(30);}assert.fail(`Browser condition did not settle: ${expression}`);};
  const screenshot=async name=>{if(!process.env.GUMCHORD_UI_EVIDENCE_DIR)return;await mkdir(process.env.GUMCHORD_UI_EVIDENCE_DIR,{recursive:true});const {data}=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.GUMCHORD_UI_EVIDENCE_DIR,name+'.png'),Buffer.from(data,'base64'));};
  await send('Page.enable');await send('Page.bringToFront');
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+  window.wakeLockRequests = [];
+  Object.defineProperty(navigator, 'wakeLock', {value: {
+   async request(type) {
+    const lock = new EventTarget();
+    lock.type = type;
+    lock.released = false;
+    lock.release = async () => {
+     lock.released = true;
+     lock.dispatchEvent(new Event('release'));
+    };
+    window.wakeLockRequests.push(lock);
+    return lock;
+   }
+  }});
+ `});
  await send('Page.navigate',{url:url+'/chord/pulang-pelan-pelan'});
  await wait(`document.readyState==='complete'&&document.querySelector('#chord-sheet')?.style.fontSize==='16px'`);
  assert.equal(await evaluate(`document.querySelector('#scroll-speed-output').textContent`),'0.2');
@@ -44,6 +60,16 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  assert.equal(await evaluate(`document.querySelector('#autoscroll').getAttribute('aria-pressed')`),'false');
  assert.equal(await evaluate(`document.querySelector('#reader-settings').open`),true);
  assert.equal(await evaluate(`document.querySelector('#font-size').checkVisibility()`),true);
+ await wait(`document.querySelector('#wake-lock-status').textContent.includes('selama halaman')`);
+ assert.equal(await evaluate(`document.querySelector('#keep-screen-awake').checked`),true);
+ assert.deepEqual(await evaluate(`wakeLockRequests.map(lock => [lock.type, lock.released])`),[['screen',false]]);
+ await evaluate(`Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))`);
+ await wait(`wakeLockRequests[0].released`);
+ await evaluate(`delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`);
+ await wait(`wakeLockRequests.length===2&&!wakeLockRequests[1].released`);
+ await evaluate(`document.querySelector('#keep-screen-awake').click()`);
+ await wait(`wakeLockRequests[1].released`);
+ assert.equal(await evaluate(`localStorage.getItem('gumchord:keep-screen-awake')`),'false');
  await evaluate(`document.querySelector('#font-size').value='22';document.querySelector('#font-size').dispatchEvent(new Event('input'))`);
  assert.equal(await evaluate(`document.querySelector('#chord-sheet').style.fontSize`),'22px');
  await screenshot('reader-settings');
@@ -52,9 +78,14 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  assert.equal(await evaluate(`document.activeElement.id`),'reader-settings-open');
  await evaluate(`window.fixturePrinted=false;window.print=()=>{window.fixturePrinted=true};document.querySelector('#reader-settings-open').click();document.querySelector('#print-song').click()`);
  assert.equal(await evaluate(`window.fixturePrinted&&!document.querySelector('#reader-settings').open`),true);
+ await send('Page.reload');
+ await wait(`document.querySelector('#reader-wake-lock')?.hidden===false`);
+ assert.equal(await evaluate(`document.querySelector('#keep-screen-awake').checked`),false);
+ assert.equal(await evaluate(`wakeLockRequests.length`),0);
  await send('Page.navigate',{url:url+'/admin/login'});await wait(`document.querySelector('#password')`);
  await evaluate(`document.querySelector('[name=email]').value='studio@example.invalid';document.querySelector('#password').value='Original-Fixture-Only-2026';document.querySelector('form.admin-form').requestSubmit()`);
  await wait(`location.pathname==='/admin/songs'&&document.querySelector('.admin-account')?.textContent.includes('Synthetic Studio')`);
+ assert.equal(await evaluate(`wakeLockRequests.length`),0);
  for(const width of [390,1440])for(const theme of ['light','dark']){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   await evaluate(`document.documentElement.dataset.theme='${theme}'`);
