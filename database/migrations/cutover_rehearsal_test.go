@@ -13,7 +13,10 @@ import (
 	"go.laravel.com/db/sqlite"
 )
 
-const cutoverMigration = "2026_12_08_090000_create_chord_workflow"
+const (
+	cutoverMigration     = "2026_12_08_090000_create_chord_workflow"
+	cutoverBaselineCount = 14
+)
 
 func TestCutoverUpgradeBackupRestoreAndRepeatedMigration(t *testing.T) {
 	conn, path := cutoverBaseline(t)
@@ -24,7 +27,7 @@ func TestCutoverUpgradeBackupRestoreAndRepeatedMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrator := db.Migrator{DB: conn, Migrations: All}
-	for _, want := range []int{2, 0, 0} {
+	for _, want := range []int{len(All) - cutoverBaselineCount, 0, 0} {
 		if ran, err := migrator.Migrate(ctx); err != nil || ran != want {
 			t.Fatalf("upgrade ran %d, want %d: %v", ran, want, err)
 		}
@@ -45,9 +48,9 @@ func TestCutoverUpgradeBackupRestoreAndRepeatedMigration(t *testing.T) {
 	if got := cutoverContent(t, restored); got != before {
 		t.Fatal("restored pre-upgrade backup differs from the baseline")
 	}
-	cutoverIntegrity(t, restored, 14)
+	cutoverIntegrity(t, restored, cutoverBaselineCount)
 	cutoverSchemaAbsent(t, restored)
-	if ran, err := (db.Migrator{DB: restored, Migrations: All}).Migrate(t.Context()); err != nil || ran != 2 {
+	if ran, err := (db.Migrator{DB: restored, Migrations: All}).Migrate(t.Context()); err != nil || ran != len(All)-cutoverBaselineCount {
 		t.Fatalf("restored backup could not upgrade: %d, %v", ran, err)
 	}
 	if got := cutoverContent(t, restored); got != before {
@@ -69,12 +72,12 @@ func TestCutoverFailedMigrationRollsBackBeforeRetry(t *testing.T) {
 	if _, err := (db.Migrator{DB: conn, Migrations: []db.Migration{failing}}).Migrate(t.Context()); !errors.Is(err, failure) {
 		t.Fatalf("expected injected migration failure, got %v", err)
 	}
-	cutoverIntegrity(t, conn, 14)
+	cutoverIntegrity(t, conn, cutoverBaselineCount)
 	cutoverSchemaAbsent(t, conn)
 	if got := cutoverContent(t, conn); got != before {
 		t.Fatal("failed migration changed existing content")
 	}
-	for _, want := range []int{2, 0} {
+	for _, want := range []int{len(All) - cutoverBaselineCount, 0} {
 		if ran, err := (db.Migrator{DB: conn, Migrations: All}).Migrate(t.Context()); err != nil || ran != want {
 			t.Fatalf("retry ran %d, want %d: %v", ran, want, err)
 		}
@@ -98,7 +101,7 @@ func TestCutoverConcurrentMigrationsApplyOnce(t *testing.T) {
 	}
 	close(start)
 	group.Wait()
-	if errs[0] != nil || errs[1] != nil || ran[0]+ran[1] != 2 {
+	if errs[0] != nil || errs[1] != nil || ran[0]+ran[1] != len(All)-cutoverBaselineCount {
 		t.Fatalf("concurrent migration applied more than once or failed: %v, %v", ran, errs)
 	}
 	if got := cutoverContent(t, first); got != before {
@@ -122,10 +125,10 @@ func cutoverBaseline(t *testing.T) (*db.DB, string) {
 	path := filepath.Join(t.TempDir(), "synthetic.sqlite")
 	conn := cutoverOpen(t, path)
 	before := migrationsBefore(cutoverMigration)
-	if len(before) != 14 {
-		t.Fatalf("expected the reviewed 14-migration baseline, got %d", len(before))
+	if len(before) != cutoverBaselineCount {
+		t.Fatalf("expected the reviewed %d-migration baseline, got %d", cutoverBaselineCount, len(before))
 	}
-	if ran, err := (db.Migrator{DB: conn, Migrations: before}).Migrate(t.Context()); err != nil || ran != 14 {
+	if ran, err := (db.Migrator{DB: conn, Migrations: before}).Migrate(t.Context()); err != nil || ran != cutoverBaselineCount {
 		t.Fatalf("baseline migration failed: %d, %v", ran, err)
 	}
 	for _, query := range []string{
