@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/db"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMobileAPIPublishedCatalogueAndReader(t *testing.T) {
@@ -93,4 +94,28 @@ func TestMobileAPICORSIsReadOnlyWithoutCredentials(t *testing.T) {
 	c.WithHeader("Origin", "https://mobile.example").GetJSON("/api/v1/songs").AssertOK().AssertHeader("Access-Control-Allow-Origin", "*").AssertHeaderMissing("Access-Control-Allow-Credentials").AssertHeaderMissing("Set-Cookie")
 	c.Get("/api/v1/songs").AssertOK().AssertHeaderContains("Content-Type", "application/json")
 	c.Get("/api/v2/songs").AssertNotFound()
+}
+
+func TestCatalogueAPIUsesIndependentRateLimits(t *testing.T) {
+	c := tests.New(t).TravelTo(time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC))
+	if err := actions.ImportSongs(c.Context(), []actions.SongInput{song("api-budget-song")}); err != nil {
+		t.Fatal(err)
+	}
+	for range 24 {
+		c.GetJSON("/api/v1/songs").AssertOK().AssertHeader("X-RateLimit-Limit", "24")
+	}
+	c.GetJSON("/api/v1/songs?q=%20").AssertStatus(429).AssertHeader("Cache-Control", "no-store").AssertHeader("Retry-After", "3")
+	c.GetJSON("/api/v1/artists/studio-latihan?q=irrelevant").AssertStatus(429)
+	for range 36 {
+		c.GetJSON("/api/v1/songs?q=original").AssertOK().AssertHeader("X-RateLimit-Limit", "36")
+	}
+	c.GetJSON("/api/v1/artists?q=studio").AssertStatus(429).AssertHeader("Retry-After", "2")
+	for range 60 {
+		c.GetJSON("/api/v1/songs/api-budget-song?q=irrelevant").AssertOK().AssertHeader("X-RateLimit-Limit", "60")
+	}
+	c.GetJSON("/api/v1/songs/nonexistent").AssertStatus(429).AssertHeader("Retry-After", "1")
+	c.Get("/chord/api-budget-song").AssertOK().AssertHeaderMissing("X-RateLimit-Limit")
+	c.Get("/artis/studio-latihan").AssertOK().AssertHeaderMissing("X-RateLimit-Limit")
+	c.Get("/sitemap.xml").AssertOK().AssertSee("api-budget-song").AssertHeaderMissing("X-RateLimit-Limit")
+	c.Get("/robots.txt").AssertOK().AssertHeaderMissing("X-RateLimit-Limit")
 }
