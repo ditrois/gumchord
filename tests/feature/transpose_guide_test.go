@@ -52,3 +52,27 @@ func TestCapoExamplesLinkBackWithoutChangingOrUnescapingSongNotes(t *testing.T) 
 	}
 	c.Get("/chord/bagus-wirata-batur-kintamani").AssertNotFound().AssertDontSee(notes)
 }
+
+func TestBaturArrangementOptionsMatchThePublishedBaseChart(t *testing.T) {
+	c := tests.New(t)
+	const slug = "bagus-wirata-batur-kintamani"
+	batur := song(slug)
+	batur.Key = "E"
+	batur.Chordpro = "{comment: Intro}\n[E][G#m][A][B][F#m][C#m]"
+	other := song("another-e-chart")
+	other.Key = "E"
+	if err := actions.ImportSongs(c.Context(), []actions.SongInput{batur, other}); err != nil {
+		t.Fatal(err)
+	}
+	c.Get("/chord/" + slug).AssertOK().
+		AssertSeeHTML(`id="pilihan-aransemen"`).
+		AssertSee("Bentuk E tanpa capo").AssertSeeHTML("<code>E G#m A B F#m C#m</code>").
+		AssertSee("Bentuk C dengan capo 4").AssertSeeHTML("<code>C Em F G Dm Am</code>").
+		AssertSee("Kedua pilihan berbunyi di E dengan stem standar.").
+		AssertSeeHTML(`rel="canonical" href="http://localhost:8510/chord/` + slug + `"`)
+	c.Get("/chord/another-e-chart").AssertOK().AssertDontSee("Pilihan aransemen")
+	if _, err := db.Exec(c.Context(), "update songs set capo=2 where slug=?", slug); err != nil {
+		t.Fatal(err)
+	}
+	c.Get("/chord/" + slug).AssertOK().AssertDontSee("Pilihan aransemen")
+}

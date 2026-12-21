@@ -34,3 +34,8 @@ Inside Catatan bermain, use the optional headings `## Pola iringan` and
 practice advice. Name the passage, give a concrete exercise, and explain how to
 check it. Label suggested rhythms and practice tempos as exercises. The current
 Catatan bermain minimum applies to the whole field.
+
+Show Pilihan aransemen when a chart has a documented alternative fingered
+setup. State the shapes, capo fret, transpose offset, and sounding key under
+standard tuning. Batur Kintamani compares E shapes without capo and C shapes
+with capo 4 in the same reader.

@@ -95,3 +95,32 @@
 }
 
 .practice-heading { margin: 1em 0 .35em; font-size: 1.0625rem; letter-spacing: -.01em; }
+
+.song-arrangements {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.song-arrangements h2 {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+  letter-spacing: -.02em;
+}
+.arrangement-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.arrangement-options > div {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.arrangement-options h3 { margin-bottom: 6px; font-size: 1rem; letter-spacing: -.01em; }
+.song-arrangements p { margin-bottom: 0; font-size: .875rem; }
+.arrangement-options p + p, .song-arrangements > p { margin-top: 6px; }
+@media (max-width: 480px) {
+  .arrangement-options { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .song-arrangements { display: none !important; }
+}
