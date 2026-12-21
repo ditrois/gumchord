@@ -111,4 +111,12 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   assert.equal(layout.overflow,false,`${width}px Studio must not overflow`);assert.ok(layout.nav.top>=layout.account.bottom,'navigation must have its own row');assert.ok(layout.account.left>=layout.brand.right,'account and brand must not collide');assert.equal(layout.active,1);
   await screenshot(`studio-${width}-${theme}`);
  }
+ await send('Page.navigate', {url: url + '/admin/songs/create'});
+ await wait(`document.querySelector('#editorial-count')?.textContent === '0 / 1.000 karakter'`);
+ await evaluate(`for (const [name,value] of [['background',' ' + 'é'.repeat(998) + ' '],['playing_notes','ab'],['summary','Ignored']]) {
+  const field = document.getElementById(name);
+  field.value = value;
+  field.dispatchEvent(new Event('input', {bubbles:true}));
+ }`);
+ assert.equal(await evaluate(`document.querySelector('#editorial-count').textContent`), '1.000 / 1.000 karakter');
 });

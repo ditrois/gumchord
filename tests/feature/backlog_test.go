@@ -86,6 +86,8 @@ func TestBacklogCanBeCompletedOverSeveralSavesAndPublished(t *testing.T) {
 	f.Set("genre", "Akustik")
 	f.Set("difficulty", "Pemula")
 	f.Set("rights_note", "Original test composition.")
+	f.Set("background", "Original practice story.")
+	f.Set("playing_notes", fullPracticeNotes)
 	c.ActingAs(&u).Post(path, f).AssertValid()
 	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "revision": 4, "status": "published", "in_backlog": true})
 	c.NewBrowser().Get("/chord/" + s.Slug).AssertOK().AssertSee(s.Title)

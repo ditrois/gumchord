@@ -4,6 +4,19 @@ const source=$('[data-slug-source]'),target=$('[data-slug-target]');
 if(source&&target){let manual=target.value!=='';target.addEventListener('input',()=>{manual=true;});source.addEventListener('input',()=>{if(!manual)target.value=slugify(source.value);});}
 const password=$('#password');$('#show-password')?.addEventListener('click',event=>{const show=password.type==='password';password.type=show?'text':'password';event.currentTarget.textContent=show?'Sembunyikan':'Tampilkan';event.currentTarget.setAttribute('aria-pressed',String(show));});
 const dirtyForm=$('[data-dirty-form]');if(dirtyForm){const baseline=formSnapshot(dirtyForm);let submitted=false;dirtyForm.addEventListener('submit',()=>{submitted=true;});window.addEventListener('beforeunload',event=>{if(!submitted&&formSnapshot(dirtyForm)!==baseline){event.preventDefault();event.returnValue='';}});}
+const editorialCount = $('#editorial-count');
+if (editorialCount) {
+  const storyFields = [$('#background'), $('#playing_notes')];
+  const number = new Intl.NumberFormat('id-ID');
+  const minimum = Number(editorialCount.dataset.minimum);
+  const updateEditorialCount = () => {
+    const count = storyFields.reduce((total, field) =>
+      total + Array.from(field.value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')).length, 0);
+    editorialCount.textContent = `${number.format(count)} / ${number.format(minimum)} karakter`;
+  };
+  storyFields.forEach(field => field.addEventListener('input', updateEditorialCount));
+  updateEditorialCount();
+}
 const editor=$('#song-editor');let controller,timer,sequence=0;
 async function preview(){
  if(!editor)return;clearTimeout(timer);controller?.abort();controller=new AbortController();const current=++sequence;const status=$('#preview-status');status.textContent='Memuat pratinjau…';

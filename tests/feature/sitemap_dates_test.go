@@ -118,7 +118,7 @@ func TestSitemapDatesFollowSubstantiveEditorChangesAndKeepUnknownDatesEmpty(t *t
 	}
 	for index, edit := range []struct{ field, value string }{
 		{"title", "Original revised title"}, {"chordpro", "{comment: Reff}\n[F]Original revised line"}, {"summary", "A new original summary."},
-		{"background", "Original background."}, {"playing_notes", "Practice the new F entry."}, {"credits", "Original composition and chart."},
+		{"background", "Original background."}, {"playing_notes", "Practice the new F entry.\n\n" + fullPracticeNotes}, {"credits", "Original composition and chart."},
 		{"source_url", "https://example.com/original"}, {"demo_url", "https://example.com/original-demo"},
 		{"musical_key", "F"}, {"capo", "2"}, {"bpm", "90"}, {"release_year", "2024"}, {"language", "Bali"}, {"rights_note", "Original composition; revised attribution."},
 	} {
@@ -384,7 +384,7 @@ func TestSitemapDateSurvivesRawReviewReadyAndScheduledPublication(t *testing.T) 
 	form.Set("youtube_url", "https://www.youtube.com/watch?v=Video000000")
 	form.Set("summary", "An original practice summary.")
 	form.Set("background", "An original scene about a lantern returning home.")
-	form.Set("playing_notes", "Compare C to G, connect Am to F, and finish with G to C.")
+	form.Set("playing_notes", fullPracticeNotes)
 	form.Set("credits", "Original fixture author.")
 	form.Set("source_url", "https://example.invalid/original-song")
 	path := fmt.Sprintf("/admin/songs/%d", id)

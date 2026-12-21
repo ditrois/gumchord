@@ -176,6 +176,9 @@ func SaveSong(ctx context.Context, id int64, f SongChanges) (int64, error) {
 		if err := requireRawReview(ctx, id, f); err != nil {
 			return err
 		}
+		if err := requireEditorialLength(ctx, id, f); err != nil {
+			return err
+		}
 		if err := validateArtistCredits(ctx, f.ArtistID, f.CollaboratorIDs); err != nil {
 			return err
 		}

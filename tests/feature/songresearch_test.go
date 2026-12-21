@@ -19,7 +19,7 @@ func TestSongResearchNotesStayPrivateAndSeparateAfterPublishing(t *testing.T) {
 	const reference = "https://example.com/selected-chord-reference"
 	f.Set("research_notes", notes)
 	f.Set("chord_reference_url", reference)
-	f.Set("playing_notes", "Public practice guidance.")
+	f.Set("playing_notes", "Public practice guidance.\n\n"+fullPracticeNotes)
 	c.ActingAs(&u).Post("/admin/songs", f).AssertValid()
 	s := storedSong(t, c, "new-studio-song")
 	path := fmt.Sprintf("/admin/songs/%d", s.ID)
@@ -49,7 +49,7 @@ func TestSongResearchNotesStayPrivateAndSeparateAfterPublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.ActingAs(&u).Post(path, f).AssertValid()
-	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "research_notes": "Updated private research.", "chord_reference_url": reference, "playing_notes": "Public practice guidance."})
+	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "research_notes": "Updated private research.", "chord_reference_url": reference, "playing_notes": f.Get("playing_notes")})
 	c.AssertDatabaseHas("song_content_dates", db.Values{"song_id": s.ID, "modified_at": "2026-01-01T00:00:00Z"})
 	f.Set("research_notes", "Stale private overwrite")
 	c.ActingAs(&u).Post(path, f).AssertInvalid("revision")

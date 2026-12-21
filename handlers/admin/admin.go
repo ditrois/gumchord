@@ -14,6 +14,7 @@ import (
 )
 
 type Page struct {
+	EditorialCount, EditorialMinimum                      int
 	ResearchReferences                                    []references.Part
 	Reports                                               []models.Report
 	Report                                                models.Report

@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -49,7 +50,7 @@ func readyFixture(t *testing.T) (*laraveltest.Client, models.User, admin.SongRow
 	f.Set("youtube_url", s.YouTubeURL)
 	f.Set("summary", "An original practice song with chord transitions and source notes.")
 	f.Set("background", "An original story about a small lantern, a new morning, and returning home.")
-	f.Set("playing_notes", "Practise C to G/B, compare Am with F, then connect the final G to C.")
+	f.Set("playing_notes", fullPracticeNotes)
 	f.Set("credits", "Original test composition and editorial guidance by the test author.")
 	f.Set("source_url", "https://example.invalid/original-song")
 	return c, u, s, f
@@ -140,4 +141,46 @@ func TestReadySourceCannotBeReplacedByAddingTheSameTitleToBacklog(t *testing.T) 
 	c.AssertDatabaseCount("songs", 1)
 	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "status": "ready", "revision": 2, "youtube_url": f.Get("youtube_url"), "source_url": f.Get("source_url")})
 	c.NewBrowser().Get("/chord/private-ready-song").AssertNotFound()
+}
+
+func TestEditorialMinimumAllowsDraftAndRequires1000CharactersForNewPublication(t *testing.T) {
+	c := tests.New(t)
+	u := adminUser(c)
+	f := adminSongForm(artistID(t, c))
+	f.Set("summary", strings.Repeat("s", 250))
+	f.Set("credits", strings.Repeat("c", 1000))
+	f.Set("source_url", "https://example.invalid/original-song")
+	f.Set("background", "  "+strings.Repeat("é", 499)+"\r\n"+strings.Repeat("a", 498)+"  ")
+	f.Set("playing_notes", "b")
+	c.ActingAs(&u).Post("/admin/songs", f).AssertValid()
+	s := storedSong(t, c, "new-studio-song")
+	path := fmt.Sprintf("/admin/songs/%d", s.ID)
+	f.Set("revision", fmt.Sprint(s.Revision))
+	for _, status := range []string{"ready", "published"} {
+		f.Set("status", status)
+		c.ActingAs(&u).Post(path, f).AssertInvalid("background")
+		c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "status": "draft"})
+	}
+	f.Set("playing_notes", "bé")
+	f.Set("status", "ready")
+	c.ActingAs(&u).Post(path, f).AssertValid()
+	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "status": "ready"})
+}
+
+func TestExistingPublishedSongRemainsEditableBelowTheEditorialMinimum(t *testing.T) {
+	c := tests.New(t)
+	u := adminUser(c)
+	f := adminSongForm(artistID(t, c))
+	f.Set("status", "published")
+	c.ActingAs(&u).Post("/admin/songs", f).AssertValid()
+	s := storedSong(t, c, "new-studio-song")
+	if _, err := db.Exec(c.Context(), "update songs set background='',playing_notes='' where id=?", s.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.Set("revision", fmt.Sprint(s.Revision))
+	f.Set("background", "")
+	f.Set("playing_notes", "")
+	f.Set("title", "Corrected legacy title")
+	c.ActingAs(&u).Post(fmt.Sprintf("/admin/songs/%d", s.ID), f).AssertValid()
+	c.NewBrowser().Get("/chord/new-studio-song").AssertOK().AssertSee("Corrected legacy title")
 }

@@ -224,7 +224,7 @@ func publicationContentReason(ctx context.Context, s publicationSong, knownArtis
 	if !hasLyrics {
 		return "Chord-only sheet: full lyrics still need review.", nil
 	}
-	return "", nil
+	return editorialLengthMessage(s.Background, s.PlayingNotes), nil
 }
 
 func publicationHash(s publicationSong) string {
