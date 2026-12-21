@@ -106,14 +106,24 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  await wait(`document.querySelector('#wake-lock-status')?.textContent.includes('Ketuk halaman')`);
  assert.equal(await evaluate(`wakeLockRequests.length`),0);
  assert.equal(await evaluate(`document.querySelector('#keep-screen-awake').checked`),true);
- const tapPoint=await evaluate(`(() => {
-  window.scrollTo({top:0,behavior:'instant'});
-  const {left,top,width,height}=document.querySelector('.song-heading .eyebrow').getBoundingClientRect();
-  return {x:left+Math.min(width/2,30),y:top+height/2};
+ const tapPoint = await evaluate(`(() => {
+  const target = document.createElement('button');
+  target.id = 'fixture-wake-lock-tap';
+  target.type = 'button';
+  target.textContent = 'Wake lock test tap';
+  target.style.cssText = 'position:fixed;top:12px;left:12px;z-index:2147483647';
+  document.body.append(target);
+  const {left, top, width, height} = target.getBoundingClientRect();
+  const x = left + width / 2, y = top + height / 2;
+  return {x, y, hitsTarget: document.elementFromPoint(x, y) === target};
  })()`);
- await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tapPoint]});
+ assert.equal(tapPoint.hitsTarget, true);
+ const {x, y} = tapPoint;
+ await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x, y}]});
  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await wait(`document.querySelector('#wake-lock-status').textContent.includes('selama halaman')`);
+ await wait(`document.querySelector('#wake-lock-status')?.textContent.includes('selama halaman')`);
+ assert.equal(await evaluate(`location.pathname`), '/chord/pulang-pelan-pelan');
+ await evaluate(`document.querySelector('#fixture-wake-lock-tap').remove()`);
  assert.deepEqual(await evaluate(`wakeLockRequests.map(lock => [lock.type, lock.released])`),[['screen',false]]);
  assert.equal(await evaluate(`localStorage.getItem('gumchord:keep-screen-awake')`),null);
  await send('Page.navigate',{url:url+'/admin/login'});await wait(`document.querySelector('#password')`);
