@@ -52,3 +52,95 @@
 
 /* Adjacent chord changes can have less than a character of lyric between them. */
 .lyric-line:not(.instrumental) .lyric-segment:has(+ .lyric-segment > .chord:not(.chord-spacer)) > .chord:not(.chord-spacer){padding-inline-end:1ch}
+
+.song-start, .song-map {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.song-start h2, .song-map h2 {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+  letter-spacing: -.02em;
+}
+.song-start dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.song-start dt { color: var(--muted); font-size: .8125rem; }
+.song-start dd { margin: 0; font-weight: 650; }
+.song-start-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.song-start-links a, .singing-key-link, .singing-key-guide a { text-decoration: underline; text-underline-offset: 2px; }
+.singing-key-guide ol { padding-inline-start: 1.4em; }
+.singing-key-guide li + li { margin-top: 6px; }
+.song-map ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.song-map li { min-width: 0; }
+.song-map a {
+  display: block;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.song-map a:hover { background: var(--soft); }
+.chord-sheet .section-label[id] { scroll-margin-block-start: 4rem; }
+@media print {
+  .song-start, .song-map { display: none !important; }
+}
+
+.practice-heading { margin: 1em 0 .35em; font-size: 1.0625rem; letter-spacing: -.01em; }
+
+.song-arrangements {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.song-arrangements h2 {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+  letter-spacing: -.02em;
+}
+.arrangement-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.arrangement-options > div {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.arrangement-options h3 { margin-bottom: 6px; font-size: 1rem; letter-spacing: -.01em; }
+.song-arrangements p { margin-bottom: 0; font-size: .875rem; }
+.arrangement-options p + p, .song-arrangements > p { margin-top: 6px; }
+@media (max-width: 480px) {
+  .arrangement-options { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .song-arrangements { display: none !important; }
+}
+
+.practice-suggestions a + a { border-top: 1px solid var(--line); }
+.practice-suggestions a strong { font-size: .875rem; }
+.practice-suggestions a p { margin: 3px 0 0; font-size: .8125rem; line-height: 1.5; }
+
+
+.chart-setup {
+  margin-bottom: 16px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--line);
+  font: .8125rem/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+.chart-setup p { margin: 0; }
+@media print {
+  .chart-setup p { color: inherit; }
+}

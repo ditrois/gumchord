@@ -59,6 +59,22 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   assert.equal(layout.overflow,false,`${width}px ${theme} overflow`);assert.ok(Math.abs(layout.top)<2,'toolbar must stick to viewport');assert.ok(layout.gear<=layout.reader,'settings must fit inside reader');
   await screenshot(`reader-${width}-${theme}`);
  }
+ for (const width of [390, 1440]) {
+  await send('Emulation.setDeviceMetricsOverride', {width, height:900, deviceScaleFactor:1, mobile:false});
+  await evaluate(`window.scrollTo({top:0,behavior:'instant'});document.querySelector('#autoscroll').click();`);
+  const label = width === 390 ? 'Reff (2)' : 'Reff';
+  const target = await evaluate(`(() => {
+   const link = [...document.querySelectorAll('#song-map a')].find(link => link.textContent === '${label}');
+   link.focus({preventScroll:true});
+   return link.hash;
+  })()`);
+  await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Enter', code:'Enter'});
+  await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Enter', code:'Enter'});
+  await wait(`location.hash === '${target}' && document.activeElement === document.querySelector('${target}') &&
+    document.querySelector('${target}').getBoundingClientRect().top >= document.querySelector('.reader-toolbar').getBoundingClientRect().bottom &&
+    document.querySelector('${target}').getBoundingClientRect().top < innerHeight`);
+  assert.equal(await evaluate(`document.querySelector('#autoscroll').getAttribute('aria-pressed')`), 'false');
+ }
  await evaluate(`document.querySelector('#autoscroll').click();document.querySelector('#reader-settings-open').focus();document.querySelector('#reader-settings-open').click()`);
  assert.equal(await evaluate(`document.querySelector('#autoscroll').getAttribute('aria-pressed')`),'false');
  assert.equal(await evaluate(`document.querySelector('#reader-settings').open`),true);
@@ -90,14 +106,24 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  await wait(`document.querySelector('#wake-lock-status')?.textContent.includes('Ketuk halaman')`);
  assert.equal(await evaluate(`wakeLockRequests.length`),0);
  assert.equal(await evaluate(`document.querySelector('#keep-screen-awake').checked`),true);
- const tapPoint=await evaluate(`(() => {
-  window.scrollTo({top:0,behavior:'instant'});
-  const {left,top,width,height}=document.querySelector('.song-heading .eyebrow').getBoundingClientRect();
-  return {x:left+Math.min(width/2,30),y:top+height/2};
+ const tapPoint = await evaluate(`(() => {
+  const target = document.createElement('button');
+  target.id = 'fixture-wake-lock-tap';
+  target.type = 'button';
+  target.textContent = 'Wake lock test tap';
+  target.style.cssText = 'position:fixed;top:12px;left:12px;z-index:2147483647';
+  document.body.append(target);
+  const {left, top, width, height} = target.getBoundingClientRect();
+  const x = left + width / 2, y = top + height / 2;
+  return {x, y, hitsTarget: document.elementFromPoint(x, y) === target};
  })()`);
- await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tapPoint]});
+ assert.equal(tapPoint.hitsTarget, true);
+ const {x, y} = tapPoint;
+ await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x, y}]});
  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await wait(`document.querySelector('#wake-lock-status').textContent.includes('selama halaman')`);
+ await wait(`document.querySelector('#wake-lock-status')?.textContent.includes('selama halaman')`);
+ assert.equal(await evaluate(`location.pathname`), '/chord/pulang-pelan-pelan');
+ await evaluate(`document.querySelector('#fixture-wake-lock-tap').remove()`);
  assert.deepEqual(await evaluate(`wakeLockRequests.map(lock => [lock.type, lock.released])`),[['screen',false]]);
  assert.equal(await evaluate(`localStorage.getItem('gumchord:keep-screen-awake')`),null);
  await send('Page.navigate',{url:url+'/admin/login'});await wait(`document.querySelector('#password')`);
@@ -111,4 +137,38 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   assert.equal(layout.overflow,false,`${width}px Studio must not overflow`);assert.ok(layout.nav.top>=layout.account.bottom,'navigation must have its own row');assert.ok(layout.account.left>=layout.brand.right,'account and brand must not collide');assert.equal(layout.active,1);
   await screenshot(`studio-${width}-${theme}`);
  }
+ await send('Page.navigate', {url: url + '/admin/songs/create'});
+ for (const [field, minimum] of [['summary', 50], ['background', 400], ['playing_notes', 600], ['credits', 20], ['rights_note', 20]]) {
+  const counter = '#editorial-count-' + field;
+  await wait(`document.querySelector('${counter}')?.textContent.startsWith('0 / ${minimum} karakter')`);
+  await evaluate(`{
+   const field = document.querySelector('[name="${field}"]');
+   field.value = ' ' + 'é'.repeat(${minimum}) + ' ';
+   field.dispatchEvent(new Event('input', {bubbles:true}));
+  }`);
+  assert.ok((await evaluate(`document.querySelector('${counter}').textContent`)).startsWith(`${minimum} / ${minimum} karakter`));
+ }
+ await evaluate(`{
+  const fields = document.querySelector('#song-editor').elements;
+  fields.chordpro.value = '[C]Original [G/B]fixture';
+  fields.alternate_capo.value = '4';
+  fields.listening_url.value = 'https://youtu.be/ABCDEFGHIJK';
+  fields.listening_start.value = '169';
+  fields.listening_note.value = 'Original listening cue.';
+  fields.listening_note.dispatchEvent(new Event('input', {bubbles:true}));
+ }`);
+ await wait(`document.querySelector('#preview-content .song-arrangements')?.textContent.includes('capo 4') &&
+  document.querySelector('#preview-content a[href$="&t=169s"]')?.textContent.includes('2:49')`);
+
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await send('Page.navigate',{url:url+'/chord/pulang-pelan-pelan'});
+ await wait(`location.pathname==='/chord/pulang-pelan-pelan' && !!document.querySelector('.song-start-links a')`);
+ const guideHref=await evaluate(`document.querySelector('.song-start-links a[href*="sesuaikan-dengan-suara"]').href`);
+ await send('Page.navigate',{url:guideHref});
+ await wait(`location.hash==='#sesuaikan-dengan-suara' && !!document.querySelector('#singing-key-title')`);
+ assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+ await evaluate(`document.querySelector('#transpose-input').value='D A Bm G';
+   document.querySelector('#tool-down').click();document.querySelector('#tool-down').click();`);
+ assert.equal(await evaluate(`document.querySelector('#transpose-result').textContent`),'C G Am F');
+
 });

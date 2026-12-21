@@ -1,0 +1,20 @@
+<details class="editorial-fields"{{if or (old "practice_present") (index .PracticeSlots 0).TargetSongID (index .PracticeSlots 1).TargetSongID}} open{{end}}>
+  <summary>Lagu latihan berikutnya</summary>
+  <input type="hidden" name="practice_present" value="1">
+  <p class="hint">Pilih hingga dua lagu terbit. Beri alasan singkat tentang teknik yang bisa dilatih. Lagu yang ditarik tidak tampil kepada pembaca.</p>
+  {{range .PracticeSlots}}
+  {{$position := .Position}}{{$songField := printf "practice_target_%d" .Position}}{{$reasonField := printf "practice_reason_%d" .Position}}{{$current := .TargetSongID}}
+  <div>
+    <label for="{{$songField}}">Lagu {{$position}}</label>
+    <select id="{{$songField}}" name="{{$songField}}">
+      <option value="0">— Pilih lagu —</option>
+      {{range $.PracticeChoices}}<option value="{{.ID}}" {{if selected $songField .ID $current}}selected{{end}}>{{.Title}} — {{.ArtistName}}</option>{{end}}
+      {{if and .TargetSongID (ne .Status "published")}}<option value="{{.TargetSongID}}" {{if selected $songField .TargetSongID $current}}selected{{end}}>{{.Title}} — belum terbit</option>{{end}}
+    </select>
+  </div>
+  <div>
+    <label for="{{$reasonField}}">Alasan latihan {{$position}}</label>
+    <textarea id="{{$reasonField}}" name="{{$reasonField}}" rows="2" maxlength="160">{{old $reasonField .Reason}}</textarea>
+  </div>
+  {{end}}
+</details>

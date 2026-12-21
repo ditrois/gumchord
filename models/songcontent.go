@@ -51,7 +51,7 @@ func SongContentHashes(ctx context.Context, ids []int64) (map[int64]SongContentH
 			}
 			exact := fmt.Sprintf("v1:%x", sha256.Sum256(data))
 			changed := false
-			for _, field := range []*string{&song.Chordpro, &song.Summary, &song.Background, &song.PlayingNotes, &song.Credits, &song.RightsNote} {
+			for _, field := range []*string{&song.Chordpro, &song.Summary, &song.Background, &song.PlayingNotes, &song.Credits, &song.RightsNote, &song.ArrangementNote, &song.ListeningNote} {
 				if normalized := newlines.Replace(*field); normalized != *field {
 					*field = normalized
 					changed = true

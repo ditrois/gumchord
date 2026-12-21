@@ -31,7 +31,7 @@ func publicationFixture(t testing.TB, count int, options ...laraveltest.Option) 
 		if err := actions.ImportSongs(c.Context(), input); err != nil {
 			t.Fatal(err)
 		}
-		_, err := db.Exec(c.Context(), "update songs set status='ready',summary=?,background=?,playing_notes=?,credits=?,source_url=?", "Original practice summary.", "Original story about a lantern returning home.", "Compare C to G/B, connect Am to F, and finish with G to C.", "Original test author.", "https://example.invalid/original-song")
+		_, err := db.Exec(c.Context(), "update songs set status='ready',summary=?,background=?,playing_notes=?,credits=?,source_url=?,rights_note=?", fullSongSummary, fullSongStory, fullPracticeNotes, "Original test author.", "https://example.invalid/original-song", "Original test composition.")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -347,4 +347,19 @@ func TestPublicationPublicVerificationGraceAndFailurePause(t *testing.T) {
 			c.AssertDatabaseHas("songs", db.Values{"id": slot.SongID, "status": "published"})
 		})
 	}
+}
+
+func TestPublicationPlanBlocksShortExistingReadySong(t *testing.T) {
+	c := publicationFixture(t, 2)
+	if _, err := db.Exec(c.Context(), "update songs set background='Short story',playing_notes='Short notes' where slug='schedule-0'"); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := actions.PublicationPlanForToday(c.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Blocked) != 1 || !strings.Contains(plan.Blocked[0].Reason, "Cerita di balik lagu harus berisi minimal 400 karakter") {
+		t.Fatalf("expected the short Ready song to be blocked, got %+v", plan.Blocked)
+	}
+	c.AssertDatabaseHas("songs", db.Values{"slug": "schedule-0", "status": "ready"})
 }

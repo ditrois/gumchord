@@ -70,6 +70,9 @@ type SongChanges struct {
 	ReleaseYear       int     `json:"release_year"`
 	BPM               int     `json:"bpm"`
 	Capo              int     `json:"capo"`
+	models.SongGuidance
+	SongPracticeChanges
+	GuidancePresent bool `json:"guidance_present,omitempty" db:"-"`
 }
 
 func (f *SongChanges) Rules() validation.Rules { return f.rules(false) }
@@ -171,9 +174,16 @@ func SaveSong(ctx context.Context, id int64, f SongChanges) (int64, error) {
 		}
 		f.YouTubeURL = canonical
 	}
+	guidance, err := PrepareSongGuidance(f.SongGuidance, f.MusicalKey, f.Capo)
+	if err != nil {
+		return 0, err
+	}
 	var saved int64
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		if err := requireRawReview(ctx, id, f); err != nil {
+			return err
+		}
+		if err := requireEditorialLength(ctx, id, f); err != nil {
 			return err
 		}
 		if err := validateArtistCredits(ctx, f.ArtistID, f.CollaboratorIDs); err != nil {
@@ -197,7 +207,10 @@ func SaveSong(ctx context.Context, id int64, f SongChanges) (int64, error) {
 			if err := setCollaborators(ctx, id, f.CollaboratorIDs); err != nil {
 				return err
 			}
-			return recordSongContentChanges(ctx, before, []int64{id})
+			if err := saveSongPracticeLinks(ctx, id, f.SongPracticeChanges); err != nil {
+				return err
+			}
+			return saveSongGuidance(ctx, id, before, guidance, f.GuidancePresent || guidance.HasValues())
 		}
 		result, err := db.Exec(ctx, `update songs set language=?,artist_id=?,title=?,slug=?,musical_key=?,genre=?,difficulty=?,chordpro=?,rights_note=?,status=?,featured=?,summary=?,background=?,playing_notes=?,credits=?,source_url=?,youtube_url=?,demo_url=?,reviewer=?,reviewed_on=?,release_year=?,bpm=?,capo=?,chord_reference_url=?,research_notes=?,revision=revision+1,updated_at=? where id=? and revision=?`, f.Language, f.ArtistID, f.Title, f.Slug, f.MusicalKey, f.Genre, f.Difficulty, f.Chordpro, f.RightsNote, f.Status, f.Featured, f.Summary, f.Background, f.PlayingNotes, f.Credits, f.SourceURL, f.YouTubeURL, f.DemoURL, f.Reviewer, f.ReviewedOn, f.ReleaseYear, f.BPM, f.Capo, f.ChordReferenceURL, f.ResearchNotes, now, id, f.Revision)
 		if err != nil {
@@ -214,7 +227,10 @@ func SaveSong(ctx context.Context, id int64, f SongChanges) (int64, error) {
 		if err := setCollaborators(ctx, id, f.CollaboratorIDs); err != nil {
 			return err
 		}
-		return recordSongContentChanges(ctx, before, []int64{id})
+		if err := saveSongPracticeLinks(ctx, id, f.SongPracticeChanges); err != nil {
+			return err
+		}
+		return saveSongGuidance(ctx, id, before, guidance, f.GuidancePresent || guidance.HasValues())
 
 	})
 	if err != nil {

@@ -42,6 +42,9 @@ function tick(time){
  frame=requestAnimationFrame(tick);
 }
 scrollButton?.addEventListener('click',()=>{if(scrolling){stopScroll();return;}scrolling=true;position=appliedY=window.scrollY;lastTime=0;scrollButton.setAttribute('aria-pressed','true');scrollButton.textContent='Ⅱ Jeda autoscroll';frame=requestAnimationFrame(tick);});
+$('#song-map')?.addEventListener('click', event => {
+ if (event.target.closest('a[href^="#bagian-lagu-"]')) stopScroll();
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScroll();});
 window.addEventListener('touchstart',()=>{touching=true;},{passive:true});
 for(const name of ['touchend','touchcancel'])window.addEventListener(name,event=>{touching=event.touches?.length>0;},{passive:true});

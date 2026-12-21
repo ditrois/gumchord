@@ -117,8 +117,8 @@ func TestSitemapDatesFollowSubstantiveEditorChangesAndKeepUnknownDatesEmpty(t *t
 		}
 	}
 	for index, edit := range []struct{ field, value string }{
-		{"title", "Original revised title"}, {"chordpro", "{comment: Reff}\n[F]Original revised line"}, {"summary", "A new original summary."},
-		{"background", "Original background."}, {"playing_notes", "Practice the new F entry."}, {"credits", "Original composition and chart."},
+		{"title", "Original revised title"}, {"chordpro", "{comment: Reff}\n[F]Original revised line"}, {"summary", "An updated original summary describing a newly revised arrangement."},
+		{"background", "Original background.\n\n" + fullSongStory}, {"playing_notes", "Practice the new F entry.\n\n" + fullPracticeNotes}, {"credits", "Original composition and chart."},
 		{"source_url", "https://example.com/original"}, {"demo_url", "https://example.com/original-demo"},
 		{"musical_key", "F"}, {"capo", "2"}, {"bpm", "90"}, {"release_year", "2024"}, {"language", "Bali"}, {"rights_note", "Original composition; revised attribution."},
 	} {
@@ -182,7 +182,7 @@ func TestSitemapIgnoresBrowserLineEndingChanges(t *testing.T) {
 			form := adminSongForm(artistID(t, c))
 			form.Set("status", "published")
 			form.Set("chordpro", "[C]Original first line\n[G]Original second line")
-			form.Set("background", "Original first paragraph\nOriginal second paragraph")
+			form.Set("background", "Original first paragraph\n"+fullSongStory)
 			c.TravelTo(contentDate)
 			c.ActingAs(&u).Post("/admin/songs", form).AssertValid()
 			slug := form.Get("slug")
@@ -206,7 +206,7 @@ func TestSitemapIgnoresBrowserLineEndingChanges(t *testing.T) {
 			c.Travel(time.Hour)
 			form.Set("revision", fmt.Sprint(s.Revision))
 			form.Set("chordpro", "[C]Original first line\r\n[G]Original second line")
-			form.Set("background", "Original first paragraph\r\nOriginal second paragraph")
+			form.Set("background", "Original first paragraph\r\n"+fullSongStory)
 			c.ActingAs(&u).Post(path, form).AssertValid()
 			if got := sitemapDates(t, c)[loc]; got != test.initialDate {
 				t.Fatalf("line-ending round trip changed lastmod: %q, want %q", got, test.initialDate)
@@ -382,9 +382,9 @@ func TestSitemapDateSurvivesRawReviewReadyAndScheduledPublication(t *testing.T) 
 	form.Set("status", "draft")
 	form.Set("revision", "2")
 	form.Set("youtube_url", "https://www.youtube.com/watch?v=Video000000")
-	form.Set("summary", "An original practice summary.")
-	form.Set("background", "An original scene about a lantern returning home.")
-	form.Set("playing_notes", "Compare C to G, connect Am to F, and finish with G to C.")
+	form.Set("summary", fullSongSummary)
+	form.Set("background", fullSongStory)
+	form.Set("playing_notes", fullPracticeNotes)
 	form.Set("credits", "Original fixture author.")
 	form.Set("source_url", "https://example.invalid/original-song")
 	path := fmt.Sprintf("/admin/songs/%d", id)

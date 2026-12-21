@@ -1,0 +1,10 @@
+{{if .PlayingNoteSections}}
+<section class="editorial-section" id="catatan-bermain">
+  <h2>Catatan bermain</h2>
+  {{range .PlayingNoteSections}}
+  {{if .Title}}<h3 class="practice-heading">{{.Title}}</h3>{{end}}
+  <div class="editorial-copy">{{.Text}}</div>
+  {{end}}
+  {{template "song-transpose-guide" .}}
+</section>
+{{end}}
