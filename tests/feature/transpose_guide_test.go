@@ -83,3 +83,19 @@ func TestBaturArrangementOptionsMatchThePublishedBaseChart(t *testing.T) {
 	}
 	c.Get("/chord/" + slug).AssertOK().AssertDontSee("Pilihan aransemen")
 }
+
+func TestSingingKeyGuideIsLinkedFromTheSongReader(t *testing.T) {
+	c := tests.New(t)
+	c.Seed("demo")
+	c.Get("/chord/pulang-pelan-pelan").AssertOK().
+		AssertSeeHTML(`href="/tools/transpose#sesuaikan-dengan-suara">Sesuaikan dengan suara</a>`)
+	res := c.Get("/tools/transpose").AssertOK().
+		AssertSeeHTML(`href="#sesuaikan-dengan-suara">Sesuaikan dengan suara</a>`).
+		AssertSeeHTML(`id="sesuaikan-dengan-suara" aria-labelledby="singing-key-title"`).
+		AssertSeeHTML(`href="#transpose-input">Coba pada tool transpose</a>`)
+	tool := strings.Index(res.Body, `id="transpose-input"`)
+	guide := strings.Index(res.Body, `id="sesuaikan-dengan-suara"`)
+	if tool < 0 || guide <= tool {
+		t.Fatal("the transpose tool must remain above the singing key guide")
+	}
+}

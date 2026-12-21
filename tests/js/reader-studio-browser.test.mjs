@@ -160,4 +160,15 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
  await wait(`document.querySelector('#preview-content .song-arrangements')?.textContent.includes('capo 4') &&
   document.querySelector('#preview-content a[href$="&t=169s"]')?.textContent.includes('2:49')`);
 
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await send('Page.navigate',{url:url+'/chord/pulang-pelan-pelan'});
+ await wait(`location.pathname==='/chord/pulang-pelan-pelan' && !!document.querySelector('.song-start-links a')`);
+ const guideHref=await evaluate(`document.querySelector('.song-start-links a[href*="sesuaikan-dengan-suara"]').href`);
+ await send('Page.navigate',{url:guideHref});
+ await wait(`location.hash==='#sesuaikan-dengan-suara' && !!document.querySelector('#singing-key-title')`);
+ assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+ await evaluate(`document.querySelector('#transpose-input').value='D A Bm G';
+   document.querySelector('#tool-down').click();document.querySelector('#tool-down').click();`);
+ assert.equal(await evaluate(`document.querySelector('#transpose-result').textContent`),'C G Am F');
+
 });

@@ -70,7 +70,10 @@
 }
 .song-start dt { color: var(--muted); font-size: .8125rem; }
 .song-start dd { margin: 0; font-weight: 650; }
-.song-start a { display: inline-block; margin-top: 8px; text-decoration: underline; }
+.song-start-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.song-start-links a, .singing-key-link, .singing-key-guide a { text-decoration: underline; text-underline-offset: 2px; }
+.singing-key-guide ol { padding-inline-start: 1.4em; }
+.singing-key-guide li + li { margin-top: 6px; }
 .song-map ol {
   display: flex;
   flex-wrap: wrap;

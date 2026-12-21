@@ -8,7 +8,10 @@
     {{if .OpeningChords}}<div><dt>Akor pembuka</dt><dd>{{range $i, $chord := .OpeningChords}}{{if $i}} · {{end}}{{$chord}}{{end}}</dd></div>{{end}}
   </dl>
   {{end}}
-  {{if .PlayingNoteSections}}<a href="#catatan-bermain">Buka panduan latihan</a>{{end}}
+  <div class="song-start-links">
+    <a href="/tools/transpose#sesuaikan-dengan-suara">Sesuaikan dengan suara</a>
+    {{if .PlayingNoteSections}}<a href="#catatan-bermain">Buka panduan latihan</a>{{end}}
+  </div>
 </section>
 {{end}}
 {{if .Sections}}
