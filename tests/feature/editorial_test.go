@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"app/actions"
 	"app/models"
 	"app/tests"
 	"fmt"
@@ -123,4 +124,28 @@ func TestReviewDateUsesWITAAroundMidnight(t *testing.T) {
 	form.Set("slug", "tomorrow-review")
 	form.Set("reviewed_on", "2026-12-08")
 	c.ActingAs(&u).Post("/admin/songs", form).AssertInvalid("reviewed_on")
+}
+
+func TestListeningCueBelongsToVerifiedRecording(t *testing.T) {
+	c := tests.New(t)
+	const slug = "mahalini-buru-buru"
+	const officialURL = "https://www.youtube.com/watch?v=SydRcrZ166A"
+	if err := actions.ImportSongs(c.Context(), []actions.SongInput{song(slug), song("another-source-song")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(c.Context(), "update songs set source_url=?, capo=4", officialURL); err != nil {
+		t.Fatal(err)
+	}
+	c.Get("/chord/" + slug).AssertOK().
+		AssertSee("Dengarkan bagian ini").
+		AssertSee("2:49 · Menjelang reff terakhir").
+		AssertSee("Sekitar 2:51").
+		AssertSee("dari E ke F").
+		AssertSee("bentuk C ke C♯").
+		AssertSeeHTML(`href="https://www.youtube.com/watch?v=SydRcrZ166A&amp;t=169s"`)
+	c.Get("/chord/another-source-song").AssertOK().AssertDontSee("Dengarkan bagian ini")
+	if _, err := db.Exec(c.Context(), "update songs set source_url=? where slug=?", "https://example.invalid/another-recording", slug); err != nil {
+		t.Fatal(err)
+	}
+	c.Get("/chord/" + slug).AssertOK().AssertDontSee("Dengarkan bagian ini")
 }

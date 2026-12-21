@@ -39,3 +39,8 @@ Show Pilihan aransemen when a chart has a documented alternative fingered
 setup. State the shapes, capo fret, transpose offset, and sounding key under
 standard tuning. Batur Kintamani compares E shapes without capo and C shapes
 with capo 4 in the same reader.
+
+Use Dengarkan bagian ini for a checked time in the song's exact reference
+recording. A cue can start just before the event when the lead-in helps.
+Distinguish the playback start and the moment to listen for, and recheck both
+if the reference changes.
