@@ -128,3 +128,16 @@
 .practice-suggestions a + a { border-top: 1px solid var(--line); }
 .practice-suggestions a strong { font-size: .875rem; }
 .practice-suggestions a p { margin: 3px 0 0; font-size: .8125rem; line-height: 1.5; }
+
+
+.chart-setup {
+  margin-bottom: 16px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--line);
+  font: .8125rem/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+.chart-setup p { margin: 0; }
+@media print {
+  .chart-setup p { color: inherit; }
+}

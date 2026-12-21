@@ -3,6 +3,7 @@ package catalogue
 import (
 	"app/support/chords"
 	"strconv"
+	"strings"
 )
 
 type chartLine struct {
@@ -11,9 +12,13 @@ type chartLine struct {
 	RepeatCount int
 }
 
-func songChart(chart []chords.Line) (lines, sections []chartLine, openingChords []string) {
+func songChart(chart []chords.Line) (lines, sections []chartLine, openingChords, setupNotes []string) {
 	occurrences := make(map[string]int)
 	for _, parsed := range chart {
+		if len(sections) == 0 && len(openingChords) == 0 && isChartSetupNote(parsed.Label) {
+			setupNotes = append(setupNotes, parsed.Label)
+			continue
+		}
 		line := chartLine{Line: parsed}
 		if parsed.Label != "" {
 			occurrences[parsed.Label]++
@@ -33,5 +38,11 @@ func songChart(chart []chords.Line) (lines, sections []chartLine, openingChords 
 		}
 		lines = append(lines, line)
 	}
-	return lines, sections, openingChords
+	return lines, sections, openingChords, setupNotes
+}
+
+func isChartSetupNote(label string) bool {
+	label = strings.ToLower(label)
+	return strings.HasPrefix(label, "akor:") || strings.HasPrefix(label, "capo ") ||
+		(strings.HasPrefix(label, "versi ") && strings.Contains(label, " capo"))
 }

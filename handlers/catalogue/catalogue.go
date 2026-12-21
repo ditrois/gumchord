@@ -34,6 +34,7 @@ type Page struct {
 	Lines                                        []chartLine
 	Sections                                     []chartLine
 	OpeningChords                                []string
+	ChartSetupNotes                              []string
 	PlayingNoteSections                          []playingNoteSection
 	Arrangement                                  *models.SongArrangement
 	ListeningCue                                 *models.SongListeningCue
@@ -200,7 +201,7 @@ func Show(r *web.Request) *web.Response {
 	p.Song = song
 	p.CapoKey = chords.WithCapo(song.MusicalKey, song.Capo)
 	parsed := chords.Parse(song.Chordpro)
-	p.Lines, p.Sections, p.OpeningChords = songChart(parsed)
+	p.Lines, p.Sections, p.OpeningChords, p.ChartSetupNotes = songChart(parsed)
 	p.Arrangement = song.Arrangement(song.MusicalKey, song.Capo, parsed)
 	p.ListeningCue = song.ListeningCue()
 	p.PlayingNoteSections = splitPlayingNotes(song.PlayingNotes)

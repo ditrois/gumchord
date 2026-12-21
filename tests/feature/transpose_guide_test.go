@@ -58,7 +58,7 @@ func TestBaturArrangementOptionsMatchThePublishedBaseChart(t *testing.T) {
 	const slug = "bagus-wirata-batur-kintamani"
 	batur := song(slug)
 	batur.Key = "E"
-	batur.Chordpro = "{comment: Intro}\n[E][G#m][A][B][F#m][C#m]"
+	batur.Chordpro = "{comment: Versi E — tanpa capo}\n{comment: Akor: E, G#m, A}\n{comment: Intro}\n[E][G#m][A][B][F#m][C#m]\n{comment: Capo pilihan pada bagian akhir}"
 	other := song("another-e-chart")
 	other.Key = "E"
 	if err := actions.ImportSongs(c.Context(), []actions.SongInput{batur, other}); err != nil {
@@ -69,6 +69,10 @@ func TestBaturArrangementOptionsMatchThePublishedBaseChart(t *testing.T) {
 	}
 	c.Get("/chord/" + slug).AssertOK().
 		AssertSeeHTML(`id="pilihan-aransemen"`).
+		AssertSeeHTML(`<div class="chart-setup"><strong>Catatan bagan awal</strong><p>Versi E — tanpa capo</p><p>Akor: E, G#m, A</p>`).
+		AssertSeeHTML(`href="#bagian-lagu-1">Intro</a>`).
+		AssertSeeHTML(`href="#bagian-lagu-2">Capo pilihan pada bagian akhir</a>`).
+		AssertDontSeeHTML(`>Versi E — tanpa capo</a>`).
 		AssertSee("Bentuk E tanpa capo").AssertSeeHTML("<code>E G#m A B F#m C#m</code>").
 		AssertSee("Bentuk C dengan capo 4").AssertSeeHTML("<code>C Em F G Dm Am</code>").
 		AssertSee("Kedua pilihan berbunyi di E dengan stem standar.").
