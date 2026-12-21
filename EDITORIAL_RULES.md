@@ -51,3 +51,7 @@ time in seconds, and a listening instruction for a listening cue. The song
 editor previews both before saving. An empty alternate fret and empty
 arrangement note remove the alternate arrangement. Clear all three listening
 inputs to remove a listening cue.
+
+In Lagu latihan berikutnya, choose up to two published songs with a concrete
+practice connection. Name the chord move, capo setup, or playing technique the
+reader can carry to the next chart. Check both charts before saving the link.

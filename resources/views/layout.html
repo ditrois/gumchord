@@ -6,7 +6,7 @@
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}"><meta property="og:url" content="{{.Canonical}}">{{end}}
 {{template "theme" .}}
 {{template "brand-icons" .}}{{template "brand-social" .}}<meta property="og:type" content="website"><meta property="og:title" content="{{.Title}}"><meta property="og:description" content="{{.Description}}">
-<link rel="stylesheet" href="/assets/site.css?v=20261223-arrangements">
+<link rel="stylesheet" href="/assets/site.css?v=20261224-practice-links">
 <script type="module" src="/assets/site.mjs?v=20261223-song-map"></script>
 {{if eq .Active "tuner"}}<script type="module" src="/assets/tuner.mjs?v=20261208-tuner"></script>{{end}}
 {{with analyticsID .Canonical}}<meta name="gumchord-ga4" content="{{.}}"><script type="module" src="/assets/analytics.mjs?v=20261208-auto-analytics"></script>{{end}}

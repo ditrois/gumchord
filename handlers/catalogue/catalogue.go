@@ -37,6 +37,7 @@ type Page struct {
 	PlayingNoteSections                          []playingNoteSection
 	Arrangement                                  *models.SongArrangement
 	ListeningCue                                 *models.SongListeningCue
+	PracticeLinks                                []models.SongPracticeLink
 	Total                                        int
 	ArtistCount                                  int
 	Heading, Intro, Previous, Next, SearchPath   string
@@ -203,17 +204,23 @@ func Show(r *web.Request) *web.Response {
 	p.Arrangement = song.Arrangement(song.MusicalKey, song.Capo, parsed)
 	p.ListeningCue = song.ListeningCue()
 	p.PlayingNoteSections = splitPlayingNotes(song.PlayingNotes)
-	p.Songs, _, err = models.Songs(r, models.Filters{Artist: song.ArtistSlug})
+	p.PracticeLinks, err = models.SongPracticeLinks(r, song.ID, true)
 	if err != nil {
 		return web.Fail(err)
 	}
-	related := []models.SongCard{}
-	for _, s := range p.Songs {
-		if s.ID != song.ID && len(related) < 3 {
-			related = append(related, s)
+	if len(p.PracticeLinks) == 0 {
+		p.Songs, _, err = models.Songs(r, models.Filters{Artist: song.ArtistSlug})
+		if err != nil {
+			return web.Fail(err)
 		}
+		related := []models.SongCard{}
+		for _, s := range p.Songs {
+			if s.ID != song.ID && len(related) < 3 {
+				related = append(related, s)
+			}
+		}
+		p.Songs = related
 	}
-	p.Songs = related
 	p.Chart, err = models.Chart(r, 40)
 	if err != nil {
 		return web.Fail(err)

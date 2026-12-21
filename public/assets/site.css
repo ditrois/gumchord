@@ -124,3 +124,7 @@
 @media print {
   .song-arrangements { display: none !important; }
 }
+
+.practice-suggestions a + a { border-top: 1px solid var(--line); }
+.practice-suggestions a strong { font-size: .875rem; }
+.practice-suggestions a p { margin: 3px 0 0; font-size: .8125rem; line-height: 1.5; }

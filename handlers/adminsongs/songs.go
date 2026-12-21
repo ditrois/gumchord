@@ -62,6 +62,18 @@ func editor(r *web.Request, song admin.SongRow, editing bool) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	choices, err := models.PracticeSongChoices(r, song.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	links, err := models.SongPracticeLinks(r, song.ID, false)
+	if err != nil {
+		return web.Fail(err)
+	}
+	slots := [2]models.SongPracticeLink{{Position: 1}, {Position: 2}}
+	for _, link := range links {
+		slots[link.Position-1] = link
+	}
 	action := "/admin/songs"
 	heading := "Tambah lagu"
 	if editing {
@@ -73,7 +85,7 @@ func editor(r *web.Request, song admin.SongRow, editing bool) *web.Response {
 	for _, field := range changes.EditorialFields() {
 		fields[field.Name] = field
 	}
-	return admin.Render("songform", admin.Page{Title: heading + " — GumChord", Heading: heading, Active: "songs", Song: song, Artists: artists, Editing: editing, FormAction: action, ResearchReferences: references.Parse(song.ResearchNotes), EditorialFields: fields})
+	return admin.Render("songform", admin.Page{Title: heading + " — GumChord", Heading: heading, Active: "songs", Song: song, Artists: artists, Editing: editing, FormAction: action, ResearchReferences: references.Parse(song.ResearchNotes), EditorialFields: fields, PracticeChoices: choices, PracticeSlots: slots})
 }
 func Store(r *web.Request) *web.Response { return save(r, 0) }
 func Update(r *web.Request) *web.Response {

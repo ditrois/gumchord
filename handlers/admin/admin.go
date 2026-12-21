@@ -15,6 +15,8 @@ import (
 
 type Page struct {
 	EditorialFields                                       map[string]actions.EditorialField
+	PracticeChoices                                       []models.PracticeSongChoice
+	PracticeSlots                                         [2]models.SongPracticeLink
 	ResearchReferences                                    []references.Part
 	Reports                                               []models.Report
 	Report                                                models.Report

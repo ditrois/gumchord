@@ -1,0 +1,10 @@
+{{if .PracticeLinks}}
+<nav class="related practice-suggestions" aria-labelledby="practice-suggestions-title">
+  <h3 id="practice-suggestions-title">Lagu latihan berikutnya</h3>
+  {{range .PracticeLinks}}
+  <a href="/chord/{{.Slug}}"><strong>{{.Title}}</strong><small>{{.ArtistName}}</small><p>{{.Reason}}</p><span aria-hidden="true">↗</span></a>
+  {{end}}
+</nav>
+{{else}}
+{{if .Songs}}<div class="related"><h3>Lanjut lagu ini?</h3>{{range .Songs}}<a href="/chord/{{.Slug}}"><strong>{{.Title}}</strong><small>{{.ArtistName}}</small><span>↗</span></a>{{end}}</div>{{end}}
+{{end}}
