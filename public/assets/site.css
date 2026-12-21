@@ -93,3 +93,5 @@
 @media print {
   .song-start, .song-map { display: none !important; }
 }
+
+.practice-heading { margin: 1em 0 .35em; font-size: 1.0625rem; letter-spacing: -.01em; }

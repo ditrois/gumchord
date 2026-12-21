@@ -28,3 +28,9 @@ GumChord editorial standards.
 Use accurate chart keys, capo settings, and section labels. The reader builds
 Mulai bermain and Peta lagu from those values and the opening chord shapes.
 Keep arrangement-specific instructions in Catatan bermain.
+
+Inside Catatan bermain, use the optional headings `## Pola iringan` and
+`## Latihan bagian sulit` on their own lines to introduce song-specific
+practice advice. Name the passage, give a concrete exercise, and explain how to
+check it. Label suggested rhythms and practice tempos as exercises. The current
+Catatan bermain minimum applies to the whole field.

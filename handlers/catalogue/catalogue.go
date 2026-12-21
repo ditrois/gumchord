@@ -34,6 +34,7 @@ type Page struct {
 	Lines                                        []chartLine
 	Sections                                     []chartLine
 	OpeningChords                                []string
+	PlayingNoteSections                          []playingNoteSection
 	Total                                        int
 	ArtistCount                                  int
 	Heading, Intro, Previous, Next, SearchPath   string
@@ -196,6 +197,7 @@ func Show(r *web.Request) *web.Response {
 	p.Song = song
 	p.CapoKey = chords.WithCapo(song.MusicalKey, song.Capo)
 	p.Lines, p.Sections, p.OpeningChords = songChart(song.Chordpro)
+	p.PlayingNoteSections = splitPlayingNotes(song.PlayingNotes)
 	p.Songs, _, err = models.Songs(r, models.Filters{Artist: song.ArtistSlug})
 	if err != nil {
 		return web.Fail(err)

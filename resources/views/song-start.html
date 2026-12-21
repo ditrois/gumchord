@@ -1,4 +1,4 @@
-{{if or .Song.MusicalKey .Song.Capo .OpeningChords .Song.PlayingNotes}}
+{{if or .Song.MusicalKey .Song.Capo .OpeningChords .PlayingNoteSections}}
 <section class="song-start" aria-labelledby="song-start-title">
   <h2 id="song-start-title">Mulai bermain</h2>
   {{if or .Song.MusicalKey .Song.Capo .OpeningChords}}
@@ -8,7 +8,7 @@
     {{if .OpeningChords}}<div><dt>Akor pembuka</dt><dd>{{range $i, $chord := .OpeningChords}}{{if $i}} · {{end}}{{$chord}}{{end}}</dd></div>{{end}}
   </dl>
   {{end}}
-  {{if .Song.PlayingNotes}}<a href="#catatan-bermain">Buka panduan latihan</a>{{end}}
+  {{if .PlayingNoteSections}}<a href="#catatan-bermain">Buka panduan latihan</a>{{end}}
 </section>
 {{end}}
 {{if .Sections}}

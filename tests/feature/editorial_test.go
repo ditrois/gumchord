@@ -30,21 +30,27 @@ func TestEditorialContentPersistsAndStaysPrivateUntilPublication(t *testing.T) {
 	c.NewBrowser().Get("/artis/editorial-artist").AssertNotFound()
 	form := adminSongForm(a.ID)
 	for key, value := range map[string]string{"summary": "Learn this original song with a reviewed arrangement.", "background": "A story about returning home <script>alert(2)</script>\n\n" + fullSongStory,
-		"playing_notes": "Use a gentle down-up pattern.\n\n" + fullPracticeNotes, "credits": "Written and arranged by Editorial Artist.", "source_url": "https://example.com/song",
+		"playing_notes": "Use a gentle down-up pattern.\r\n\r\n## Pola iringan\r\nStart with one soft downstroke.\r\n\r\n## Latihan bagian sulit\r\nCheck each bass note <first>.\r\n\r\n" + fullPracticeNotes, "credits": "Written and arranged by Editorial Artist.", "source_url": "https://example.com/song",
 		"demo_url": "https://example.com/demo", "reviewer": "Test musician", "reviewed_on": "2024-01-02", "release_year": "2024", "bpm": "90", "capo": "2"} {
 		form.Set(key, value)
 	}
 	c.ActingAs(&u).Post("/admin/songs", form).AssertValid()
 	s := storedSong(t, c, "new-studio-song")
 	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "background": form.Get("background"), "bpm": 90, "capo": 2, "reviewer": "Test musician"})
-	c.ActingAs(&u).Get(fmt.Sprintf("/admin/songs/%d/edit", s.ID)).AssertOK().AssertSee("Use a gentle down-up pattern.").AssertSeeHTML(`value="90"`)
+	c.ActingAs(&u).Get(fmt.Sprintf("/admin/songs/%d/edit", s.ID)).AssertOK().AssertSee("Use a gentle down-up pattern.").AssertSee("## Pola iringan").AssertSeeHTML(`value="90"`)
 	c.NewBrowser().Get("/chord/new-studio-song").AssertNotFound()
 	c.NewBrowser().Get("/artis/editorial-artist").AssertNotFound()
 	c.NewBrowser().Get("/sitemap.xml").AssertDontSee("new-studio-song").AssertDontSee("editorial-artist")
 	form.Set("status", "published")
 	form.Set("revision", fmt.Sprint(s.Revision))
 	c.ActingAs(&u).Post(fmt.Sprintf("/admin/songs/%d", s.ID), form).AssertValid()
-	c.NewBrowser().Get("/chord/new-studio-song").AssertOK().AssertSee("Use a gentle down-up pattern.").AssertSee("90 BPM").AssertSee("Fret 2").AssertSee("Test musician").AssertSeeHTML(`href="https://example.com/demo"`).AssertSeeHTML("&lt;script&gt;").AssertDontSeeHTML("<script>alert(2)")
+	c.NewBrowser().Get("/chord/new-studio-song").AssertOK().AssertSee("Use a gentle down-up pattern.").
+		AssertSeeHTML(`<h3 class="practice-heading">Pola iringan</h3>`).
+		AssertSeeHTML(`<h3 class="practice-heading">Latihan bagian sulit</h3>`).
+		AssertSee("Start with one soft downstroke.").
+		AssertSeeHTML("Check each bass note &lt;first&gt;").
+		AssertDontSee("## Pola iringan").
+		AssertSee("90 BPM").AssertSee("Fret 2").AssertSee("Test musician").AssertSeeHTML(`href="https://example.com/demo"`).AssertSeeHTML("&lt;script&gt;").AssertDontSeeHTML("<script>alert(2)")
 	c.NewBrowser().Get("/artis/editorial-artist").AssertOK().AssertSee("Original biography").AssertSee("Acoustic traditions").AssertSeeHTML("&lt;script&gt;").AssertDontSeeHTML("<script>alert(1)")
 	c.NewBrowser().Get("/chord?q=Alias%20Studio").AssertOK().AssertSee("New Studio Song")
 	artist.Set("revision", fmt.Sprint(a.Revision))
