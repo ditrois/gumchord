@@ -16,6 +16,13 @@ import (
 )
 
 func VerifyPublication(ctx context.Context) error {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	now := date.Now(ctx).Unix()
 	slots, err := publicationSlots(ctx, 1, "p.status='published' and p.verified_at=0 and p.verification_attempts<3 and p.published_at<=? and s.status='published'", now-6*60)
 	if err != nil || len(slots) == 0 {

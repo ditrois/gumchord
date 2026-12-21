@@ -35,6 +35,13 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Call("chord-workflow-tasks", actions.SyncChordTasks).EveryFiveMinutes()
 }
 func syncCharts(ctx context.Context) error {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	req, err := http.NewRequestWithContext(ctx, "GET", charts.Source, nil)
 	if err != nil {
 		return err

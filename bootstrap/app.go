@@ -35,7 +35,7 @@ func Options() laravel.Options {
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Proxies = []string{"127.0.0.1/32", "::1/128"}
 			m.Web.Append(auth.Session[models.User]{})
-			m.Global.Append(middleware.AdminHeaders{}, middleware.PublicCache{})
+			m.Global.Append(middleware.CoordinatedWrites{}, middleware.AdminHeaders{}, middleware.PublicCache{})
 			m.Replace(framework.HandleCORS{AllowedMethods: []string{"GET", "HEAD", "OPTIONS"}})
 			m.Replace(framework.TrimStrings{Except: []string{"password", "password_confirmation", "current_password", "chordpro", "raw_chords"}})
 		},

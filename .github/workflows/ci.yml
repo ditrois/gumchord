@@ -33,6 +33,8 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_auto_release.py' -v
       - name: Test read-only SSH checks offline without secrets or connections
         run: python3 -m unittest discover -s .github/scripts -p 'test_ssh_status.py' -v
+      - name: Test writer mutex handoff and loaded-unit validation offline
+        run: python3 -m unittest discover -s ops/ovh -p 'test_*.py' -v
       - name: Check formatting
         run: test -z "$(gofmt -l actions bootstrap commands database handlers middleware models routes services support tests main.go resources/resources.go)"
       - name: Verify dependencies
