@@ -1,4 +1,4 @@
-package models
+package models_test
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"app/database/migrations"
+	"app/models"
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
@@ -16,7 +17,16 @@ import (
 
 // Run with: go test ./models -run '^$' -bench '^BenchmarkSongSearch100k$' -benchtime=40x -v
 func BenchmarkSongSearch100k(b *testing.B) {
-	before := migrations.All[:len(migrations.All)-2]
+	searchIndex := slices.IndexFunc(migrations.All, func(m db.Migration) bool {
+		return m.Name == "2026_12_18_000000_create_song_search"
+	})
+	wordIndex := slices.IndexFunc(migrations.All, func(m db.Migration) bool {
+		return m.Name == "2026_12_18_010000_create_song_search_words"
+	})
+	if searchIndex < 0 || wordIndex <= searchIndex {
+		b.Fatal("search migrations missing or out of order")
+	}
+	before := migrations.All[:searchIndex]
 	client := laraveltest.New(b, laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Migrations: before},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + b.TempDir() + "/catalogue.sqlite", "OTEL_SDK_DISABLED": "true"}))
 	ctx := client.Context()
@@ -26,7 +36,7 @@ func BenchmarkSongSearch100k(b *testing.B) {
 	}
 	seedSearchBenchmark(b, ctx)
 
-	migrator.Migrations = migrations.All[:len(migrations.All)-1]
+	migrator.Migrations = migrations.All[:wordIndex]
 	if _, err := migrator.Migrate(ctx); err != nil {
 		b.Fatal(err)
 	}
@@ -42,11 +52,11 @@ func BenchmarkSongSearch100k(b *testing.B) {
 		{"typo_artist", "mahailni"},
 		{"miss", "zzzmissing"},
 	}
-	measure := func(name string, search func(context.Context, Filters) ([]SongCard, int, error)) {
+	measure := func(name string, search func(context.Context, models.Filters) ([]models.SongCard, int, error)) {
 		b.Run(name, func(b *testing.B) {
 			for _, item := range cases {
 				b.Run(item.name, func(b *testing.B) {
-					f := Filters{Query: item.query}
+					f := models.Filters{Query: item.query}
 					if _, _, err := search(ctx, f); err != nil {
 						b.Fatal(err)
 					}
@@ -70,9 +80,9 @@ func BenchmarkSongSearch100k(b *testing.B) {
 			evaluateSearchBenchmark(b, ctx, search)
 		})
 	}
-	measure("192", unrankedSongs)
+	measure("192", models.UnrankedSongsForBenchmark)
 	start := time.Now()
-	migrator.Migrations = migrations.All
+	migrator.Migrations = migrations.All[:wordIndex+1]
 	if _, err := migrator.Migrate(ctx); err != nil {
 		b.Fatal(err)
 	}
@@ -81,7 +91,7 @@ func BenchmarkSongSearch100k(b *testing.B) {
 		b.Fatal(err)
 	}
 	b.Logf("Word index backfill: %v. Database pages after migration: %d.", time.Since(start), pages)
-	measure("193", Songs)
+	measure("193", models.Songs)
 }
 
 func seedSearchBenchmark(b *testing.B, ctx context.Context) {
@@ -122,7 +132,7 @@ func seedSearchBenchmark(b *testing.B, ctx context.Context) {
 	}
 }
 
-func evaluateSearchBenchmark(b *testing.B, ctx context.Context, search func(context.Context, Filters) ([]SongCard, int, error)) {
+func evaluateSearchBenchmark(b *testing.B, ctx context.Context, search func(context.Context, models.Filters) ([]models.SongCard, int, error)) {
 	b.Helper()
 	labels := []struct {
 		query string
@@ -147,7 +157,7 @@ func evaluateSearchBenchmark(b *testing.B, ctx context.Context, search func(cont
 	}
 	top1, top3, misses, noMatch := 0, 0, 0, 0
 	for _, label := range labels {
-		rows, _, err := search(ctx, Filters{Query: label.query})
+		rows, _, err := search(ctx, models.Filters{Query: label.query})
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -161,7 +171,7 @@ func evaluateSearchBenchmark(b *testing.B, ctx context.Context, search func(cont
 		if len(rows) > 0 && slices.Contains(label.ids, rows[0].ID) {
 			top1++
 		}
-		if slices.ContainsFunc(rows[:min(3, len(rows))], func(row SongCard) bool {
+		if slices.ContainsFunc(rows[:min(3, len(rows))], func(row models.SongCard) bool {
 			return slices.Contains(label.ids, row.ID)
 		}) {
 			top3++
