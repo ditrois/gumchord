@@ -224,7 +224,12 @@ func publicationContentReason(ctx context.Context, s publicationSong, knownArtis
 	if !hasLyrics {
 		return "Chord-only sheet: full lyrics still need review.", nil
 	}
-	return editorialLengthMessage(s.Background, s.PlayingNotes), nil
+	for _, field := range s.EditorialFields() {
+		if field.Count < field.Minimum {
+			return field.lengthMessage(), nil
+		}
+	}
+	return "", nil
 }
 
 func publicationHash(s publicationSong) string {

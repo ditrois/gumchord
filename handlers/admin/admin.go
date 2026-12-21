@@ -14,7 +14,7 @@ import (
 )
 
 type Page struct {
-	EditorialCount, EditorialMinimum                      int
+	EditorialFields                                       map[string]actions.EditorialField
 	ResearchReferences                                    []references.Part
 	Reports                                               []models.Report
 	Report                                                models.Report

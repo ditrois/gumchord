@@ -29,7 +29,7 @@ func TestEditorialContentPersistsAndStaysPrivateUntilPublication(t *testing.T) {
 	c.ActingAs(&u).Get(fmt.Sprintf("/admin/artists/%d/edit", a.ID)).AssertOK().AssertSee("Original biography").AssertSee("Alias Studio")
 	c.NewBrowser().Get("/artis/editorial-artist").AssertNotFound()
 	form := adminSongForm(a.ID)
-	for key, value := range map[string]string{"summary": "Learn this original song with a reviewed arrangement.", "background": "A story about returning home <script>alert(2)</script>",
+	for key, value := range map[string]string{"summary": "Learn this original song with a reviewed arrangement.", "background": "A story about returning home <script>alert(2)</script>\n\n" + fullSongStory,
 		"playing_notes": "Use a gentle down-up pattern.\n\n" + fullPracticeNotes, "credits": "Written and arranged by Editorial Artist.", "source_url": "https://example.com/song",
 		"demo_url": "https://example.com/demo", "reviewer": "Test musician", "reviewed_on": "2024-01-02", "release_year": "2024", "bpm": "90", "capo": "2"} {
 		form.Set(key, value)

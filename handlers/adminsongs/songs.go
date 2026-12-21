@@ -68,7 +68,12 @@ func editor(r *web.Request, song admin.SongRow, editing bool) *web.Response {
 		action = fmt.Sprintf("/admin/songs/%d", song.ID)
 		heading = "Edit lagu"
 	}
-	return admin.Render("songform", admin.Page{Title: heading + " — GumChord", Heading: heading, Active: "songs", Song: song, Artists: artists, Editing: editing, FormAction: action, ResearchReferences: references.Parse(song.ResearchNotes), EditorialCount: actions.EditorialCharacterCount(song.Background, song.PlayingNotes), EditorialMinimum: actions.MinEditorialCharacters})
+	changes := actions.SongChanges{Summary: song.Summary, Background: song.Background, PlayingNotes: song.PlayingNotes, Credits: song.Credits, RightsNote: song.RightsNote}
+	fields := make(map[string]actions.EditorialField)
+	for _, field := range changes.EditorialFields() {
+		fields[field.Name] = field
+	}
+	return admin.Render("songform", admin.Page{Title: heading + " — GumChord", Heading: heading, Active: "songs", Song: song, Artists: artists, Editing: editing, FormAction: action, ResearchReferences: references.Parse(song.ResearchNotes), EditorialFields: fields})
 }
 func Store(r *web.Request) *web.Response { return save(r, 0) }
 func Update(r *web.Request) *web.Response {

@@ -49,7 +49,7 @@ func readyFixture(t *testing.T) (*laraveltest.Client, models.User, admin.SongRow
 	f.Set("revision", fmt.Sprint(s.Revision))
 	f.Set("youtube_url", s.YouTubeURL)
 	f.Set("summary", "An original practice song with chord transitions and source notes.")
-	f.Set("background", "An original story about a small lantern, a new morning, and returning home.")
+	f.Set("background", fullSongStory)
 	f.Set("playing_notes", fullPracticeNotes)
 	f.Set("credits", "Original test composition and editorial guidance by the test author.")
 	f.Set("source_url", "https://example.invalid/original-song")
@@ -143,25 +143,36 @@ func TestReadySourceCannotBeReplacedByAddingTheSameTitleToBacklog(t *testing.T) 
 	c.NewBrowser().Get("/chord/private-ready-song").AssertNotFound()
 }
 
-func TestEditorialMinimumAllowsDraftAndRequires1000CharactersForNewPublication(t *testing.T) {
+func TestEditorialSectionMinimumsApplyToNewPublication(t *testing.T) {
 	c := tests.New(t)
 	u := adminUser(c)
 	f := adminSongForm(artistID(t, c))
-	f.Set("summary", strings.Repeat("s", 250))
-	f.Set("credits", strings.Repeat("c", 1000))
 	f.Set("source_url", "https://example.invalid/original-song")
-	f.Set("background", "  "+strings.Repeat("é", 499)+"\r\n"+strings.Repeat("a", 498)+"  ")
-	f.Set("playing_notes", "b")
+	minimums := []struct {
+		field      string
+		characters int
+	}{
+		{"summary", 50}, {"background", 400}, {"playing_notes", 600},
+		{"credits", 20}, {"rights_note", 20},
+	}
+	for _, minimum := range minimums {
+		f.Set(minimum.field, "  "+strings.Repeat("é", minimum.characters-3)+"\r\na  ")
+	}
 	c.ActingAs(&u).Post("/admin/songs", f).AssertValid()
 	s := storedSong(t, c, "new-studio-song")
 	path := fmt.Sprintf("/admin/songs/%d", s.ID)
 	f.Set("revision", fmt.Sprint(s.Revision))
 	for _, status := range []string{"ready", "published"} {
 		f.Set("status", status)
-		c.ActingAs(&u).Post(path, f).AssertInvalid("background")
+		result := c.ActingAs(&u).Post(path, f)
+		for _, minimum := range minimums {
+			result.AssertInvalid(minimum.field)
+		}
 		c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "status": "draft"})
 	}
-	f.Set("playing_notes", "bé")
+	for _, minimum := range minimums {
+		f.Set(minimum.field, strings.TrimSpace(f.Get(minimum.field))+"b")
+	}
 	f.Set("status", "ready")
 	c.ActingAs(&u).Post(path, f).AssertValid()
 	c.AssertDatabaseHas("songs", db.Values{"id": s.ID, "status": "ready"})

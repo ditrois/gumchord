@@ -11,30 +11,40 @@ import (
 	"go.laravel.com/validation"
 )
 
-const MinEditorialCharacters = 1000
-
-func EditorialCharacterCount(background, playingNotes string) int {
-	count := func(text string) int {
-		text = strings.ReplaceAll(text, "\r\n", "\n")
-		return utf8.RuneCountInString(strings.TrimSpace(text))
-	}
-	return count(background) + count(playingNotes)
+type EditorialField struct {
+	Name, Label    string
+	Count, Minimum int
 }
 
-func editorialLengthMessage(background, playingNotes string) string {
-	count := EditorialCharacterCount(background, playingNotes)
-	if count >= MinEditorialCharacters {
-		return ""
+func (f SongChanges) EditorialFields() []EditorialField {
+	return []EditorialField{
+		{"summary", "Ringkasan lagu", editorialCharacterCount(f.Summary), 50},
+		{"background", "Cerita di balik lagu", editorialCharacterCount(f.Background), 400},
+		{"playing_notes", "Catatan bermain", editorialCharacterCount(f.PlayingNotes), 600},
+		{"credits", "Kredit lagu", editorialCharacterCount(f.Credits), 20},
+		{"rights_note", "Catatan sumber / izin", editorialCharacterCount(f.RightsNote), 20},
 	}
-	return fmt.Sprintf("Cerita di balik lagu dan Catatan bermain harus berjumlah minimal %d karakter. Saat ini %d karakter.", MinEditorialCharacters, count)
+}
+
+func editorialCharacterCount(text string) int {
+	return utf8.RuneCountInString(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")))
+}
+
+func (f EditorialField) lengthMessage() string {
+	return fmt.Sprintf("%s harus berisi minimal %d karakter. Saat ini %d karakter.", f.Label, f.Minimum, f.Count)
 }
 
 func requireEditorialLength(ctx context.Context, id int64, f SongChanges) error {
 	if f.Status == models.SongDraft {
 		return nil
 	}
-	message := editorialLengthMessage(f.Background, f.PlayingNotes)
-	if message == "" {
+	var fields validation.Errors
+	for _, field := range f.EditorialFields() {
+		if field.Count < field.Minimum {
+			fields.Add(field.Name, field.lengthMessage())
+		}
+	}
+	if len(fields) == 0 {
 		return nil
 	}
 	if f.Status == models.SongPublished && id != 0 {
@@ -46,7 +56,5 @@ func requireEditorialLength(ctx context.Context, id int64, f SongChanges) error 
 			return nil
 		}
 	}
-	var fields validation.Errors
-	fields.Add("background", message)
 	return &EditorValidationError{Fields: fields}
 }

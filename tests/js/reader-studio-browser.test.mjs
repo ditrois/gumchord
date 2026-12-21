@@ -112,11 +112,14 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   await screenshot(`studio-${width}-${theme}`);
  }
  await send('Page.navigate', {url: url + '/admin/songs/create'});
- await wait(`document.querySelector('#editorial-count')?.textContent === '0 / 1.000 karakter'`);
- await evaluate(`for (const [name,value] of [['background',' ' + 'é'.repeat(998) + ' '],['playing_notes','ab'],['summary','Ignored']]) {
-  const field = document.getElementById(name);
-  field.value = value;
-  field.dispatchEvent(new Event('input', {bubbles:true}));
- }`);
- assert.equal(await evaluate(`document.querySelector('#editorial-count').textContent`), '1.000 / 1.000 karakter');
+ for (const [field, minimum] of [['summary', 50], ['background', 400], ['playing_notes', 600], ['credits', 20], ['rights_note', 20]]) {
+  const counter = '#editorial-count-' + field;
+  await wait(`document.querySelector('${counter}')?.textContent.startsWith('0 / ${minimum} karakter')`);
+  await evaluate(`{
+   const field = document.querySelector('[name="${field}"]');
+   field.value = ' ' + 'é'.repeat(${minimum}) + ' ';
+   field.dispatchEvent(new Event('input', {bubbles:true}));
+  }`);
+  assert.ok((await evaluate(`document.querySelector('${counter}').textContent`)).startsWith(`${minimum} / ${minimum} karakter`));
+ }
 });

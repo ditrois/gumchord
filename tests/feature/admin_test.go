@@ -28,6 +28,9 @@ func artistID(t *testing.T, c *laraveltest.Client) int64 {
 	return id
 }
 
+const fullSongStory = `In this original exercise the narrator follows a lantern from the edge of an unfamiliar town all the way back to a familiar doorway. The first verse describes objects in the street without naming the person who left the light burning. The refrain switches from description to a direct address. That change is the reason the last return to the refrain can be sung more quietly, with the emphasis on recognition rather than surprise. The final line leaves the door open without adding a new verse.`
+const fullSongSummary = "An original practice song with chord transitions and a returning refrain."
+
 const fullPracticeNotes = `Begin with the opening chord shape and place every finger before strumming. Listen separately to the fretted strings and the open bass. Let the last stroke of the opening bar ring while you look ahead to the first change. Repeat that change slowly enough that both shapes settle before the next pulse.
 
 At the first verse, play the bass note alone and count aloud through the move to the slash chord. Keep the higher notes quiet while you compare the two bass notes. Add the rest of the chord only when the bass sounds at the same point in each repetition. Try one quieter pass and one louder pass without changing the pulse.
@@ -35,7 +38,7 @@ At the first verse, play the bass note alone and count aloud through the move to
 For the refrain, link the last verse bar to the first two refrain bars. Stop after three clean changes and check whether the final chord rings without a buzz. If it does not, drop back to a single stroke per bar and check the finger that moves furthest. Record one slow pass, then listen back for the bass landing and the change in dynamics. The count, voicing and tempo here are practice suggestions for the test arrangement.`
 
 func adminSongForm(artist int64) url.Values {
-	return url.Values{"language": {"Inggris"}, "title": {"New Studio Song"}, "slug": {"new-studio-song"}, "artist_id": {fmt.Sprint(artist)}, "musical_key": {"C"}, "genre": {"Akustik"}, "difficulty": {"Pemula"}, "chordpro": {"{comment: Intro}\n[C]Original [G/B]verse"}, "rights_note": {"Original test composition."}, "background": {"Original test story."}, "playing_notes": {fullPracticeNotes}, "status": {"draft"}, "featured": {"0"}, "revision": {"0"}}
+	return url.Values{"language": {"Inggris"}, "title": {"New Studio Song"}, "slug": {"new-studio-song"}, "artist_id": {fmt.Sprint(artist)}, "musical_key": {"C"}, "genre": {"Akustik"}, "difficulty": {"Pemula"}, "chordpro": {"{comment: Intro}\n[C]Original [G/B]verse"}, "rights_note": {"Original test composition."}, "summary": {fullSongSummary}, "background": {fullSongStory}, "credits": {"Original test composition by the fixture author."}, "playing_notes": {fullPracticeNotes}, "status": {"draft"}, "featured": {"0"}, "revision": {"0"}}
 }
 func storedSong(t *testing.T, c *laraveltest.Client, slug string) struct {
 	ID       int64

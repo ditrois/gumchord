@@ -8,11 +8,19 @@ all rendered content. Never copy private production content into public fixtures
 Internal task schedules and owner approvals remain in the private tracker.
 
 Before a song can become Ready to Publish or be published for the first time,
-write at least **1,000 characters total** across **Cerita di balik lagu** and
-**Catatan bermain**. Count Unicode characters, including spaces within the
-text. Ignore surrounding whitespace and count each line break once. The
-summary, lyrics, chords, credits, source links, and permission notes are
-outside this total. Keep unfinished songs as drafts. Existing published songs
-can stay live and receive corrections while their editorial content is expanded
-through normal review. Add song-specific context and usable practice guidance.
-The minimum is a GumChord editorial standard.
+meet each field minimum:
+
+| Field | Minimum characters |
+| --- | ---: |
+| Ringkasan lagu | 50 |
+| Cerita di balik lagu | 400 |
+| Catatan bermain | 600 |
+| Kredit lagu | 20 |
+| Catatan sumber / izin | 20 |
+
+Count Unicode characters, including spaces within the text. Ignore surrounding
+whitespace and count each line break once. Keep unfinished songs as drafts.
+Published songs can receive corrections through the existing edit path. Add
+song-specific context and usable practice guidance. For credits and rights notes,
+state the verified facts and any limits of the available evidence. These are
+GumChord editorial standards.
