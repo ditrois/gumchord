@@ -2,6 +2,7 @@ package commands
 
 import (
 	"app/actions"
+	"app/services"
 	"context"
 	"encoding/json"
 	"flag"
@@ -50,6 +51,12 @@ func (cmd *RunPublications) Run(ctx context.Context, c *console.Console) error {
 	if !cmd.apply {
 		return (&PlanPublications{}).Run(ctx, c)
 	}
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
 	if err := actions.VerifyPublication(ctx); err != nil {
 		return err
 	}

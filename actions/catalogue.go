@@ -2,6 +2,7 @@ package actions
 
 import (
 	"app/models"
+	"app/services"
 	"context"
 	"fmt"
 	"go.laravel.com/date"
@@ -32,6 +33,13 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 var keyPattern = regexp.MustCompile(`^[A-G](?:#|b)?m?$`)
 
 func ImportSongs(ctx context.Context, songs []SongInput) error {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	if len(songs) == 0 || len(songs) > 1000 {
 		return fmt.Errorf("provide 1–1000 songs per import")
 	}

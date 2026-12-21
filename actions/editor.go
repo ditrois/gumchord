@@ -2,6 +2,7 @@ package actions
 
 import (
 	"app/models"
+	"app/services"
 	"app/support/chords"
 	"app/support/references"
 	"context"
@@ -110,6 +111,13 @@ func (f *SongChanges) rules(knownArtists bool) validation.Rules {
 var ErrEditConflict = fmt.Errorf("record changed since the editor was opened")
 
 func SaveArtist(ctx context.Context, id int64, f ArtistChanges) (int64, error) {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return 0, lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	if err := auth.Authorize(ctx, models.ManageCatalogue()); err != nil {
 		return 0, err
 	}
@@ -161,6 +169,13 @@ func SaveArtist(ctx context.Context, id int64, f ArtistChanges) (int64, error) {
 	return id, nil
 }
 func SaveSong(ctx context.Context, id int64, f SongChanges) (int64, error) {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return 0, lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	if err := auth.Authorize(ctx, models.ManageCatalogue()); err != nil {
 		return 0, err
 	}

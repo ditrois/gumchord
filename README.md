@@ -161,6 +161,16 @@ existing receipts. Use Studio to review the private drafts after staging.
 
 ## Deployment boundary
 
+Production mutations require `GUMCHORD_WRITER_LOCK_PATH` pointing to the existing
+application-owned publication mutex. HTTP writes return 503 with `Retry-After`
+while deployment owns it; public read routes stay available. Chart refreshes,
+publication commands and manual catalogue saves use the same lock and respect a
+leftover deployment hold. `writer:check` verifies coordination without changing
+catalogue data. The reviewed `ops/ovh/writer.py` hands its open, locked descriptor
+to one-shot commands; `writer_contract.py` checks both loaded writer units and
+their pinned helper before the receiver accepts a release. Installing these
+server controls is a separate reviewed operational step; CI never installs them.
+
 This is the sole production code source. The automatic release workflow checks
 the complete successful CI run for the current protected main commit. OVH
 verifies the public repository ID, signed workflow identity, and package hash.

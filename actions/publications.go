@@ -2,6 +2,7 @@ package actions
 
 import (
 	"app/models"
+	"app/services"
 	"app/support/chords"
 	"context"
 	"crypto/sha256"
@@ -79,6 +80,13 @@ func SetPublicationsEnabled(ctx context.Context, enabled bool) error {
 
 // SetPublicationState is also used by the operator-only console command.
 func SetPublicationState(ctx context.Context, enabled bool) error {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		if _, err := db.Exec(ctx, "update publication_settings set enabled=? where id=1", enabled); err != nil {
 			return err
@@ -296,6 +304,15 @@ func publicationTimes(now time.Time, count int) []int64 {
 }
 
 func PublicationPlanForToday(ctx context.Context, persist bool) (PublicationPlan, error) {
+	if persist {
+		guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+		if lockErr != nil {
+			return PublicationPlan{}, lockErr
+		}
+		defer release()
+		ctx = guarded
+	}
+
 	if !persist {
 		return publicationPlan(ctx, false)
 	}
@@ -358,6 +375,15 @@ func publicationPlan(ctx context.Context, persist bool) (PublicationPlan, error)
 
 // PrioritizePublicationPlan is operator-only; the timer never silently reshuffles saved slots.
 func PrioritizePublicationPlan(ctx context.Context, persist bool) (PublicationPlan, error) {
+	if persist {
+		guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+		if lockErr != nil {
+			return PublicationPlan{}, lockErr
+		}
+		defer release()
+		ctx = guarded
+	}
+
 	if !persist {
 		return prioritizePublicationPlan(ctx, false)
 	}
@@ -476,6 +502,13 @@ func PublicationBlocksPage(ctx context.Context, page int) ([]PublicationBlock, i
 }
 
 func RunPublication(ctx context.Context) (*PublicationSlot, error) {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	return db.TransactionValue(ctx, func(ctx context.Context) (*PublicationSlot, error) {
 		if _, err := db.Exec(ctx, "update publication_settings set last_checked_at=? where id=1", date.Now(ctx).Unix()); err != nil {
 			return nil, err
