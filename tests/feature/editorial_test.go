@@ -133,19 +133,56 @@ func TestListeningCueBelongsToVerifiedRecording(t *testing.T) {
 	if err := actions.ImportSongs(c.Context(), []actions.SongInput{song(slug), song("another-source-song")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(c.Context(), "update songs set source_url=?, capo=4", officialURL); err != nil {
+	if _, err := db.Exec(c.Context(), "update songs set listening_url=?, listening_start=169, listening_note=? where slug=?", officialURL, "Sekitar 2:51, dengarkan reff terakhir dari E ke F.", slug); err != nil {
 		t.Fatal(err)
 	}
 	c.Get("/chord/" + slug).AssertOK().
 		AssertSee("Dengarkan bagian ini").
-		AssertSee("2:49 · Menjelang reff terakhir").
+		AssertSee("2:49 · Buka rekaman").
 		AssertSee("Sekitar 2:51").
 		AssertSee("dari E ke F").
-		AssertSee("bentuk C ke C♯").
 		AssertSeeHTML(`href="https://www.youtube.com/watch?v=SydRcrZ166A&amp;t=169s"`)
 	c.Get("/chord/another-source-song").AssertOK().AssertDontSee("Dengarkan bagian ini")
-	if _, err := db.Exec(c.Context(), "update songs set source_url=? where slug=?", "https://example.invalid/another-recording", slug); err != nil {
+	if _, err := db.Exec(c.Context(), "update songs set listening_url='',listening_start=null,listening_note='' where slug=?", slug); err != nil {
 		t.Fatal(err)
 	}
 	c.Get("/chord/" + slug).AssertOK().AssertDontSee("Dengarkan bagian ini")
+}
+
+func TestStudioSavesPreviewsAndClearsOptionalSongGuidance(t *testing.T) {
+	c := tests.New(t)
+	u := adminUser(c)
+	f := adminSongForm(artistID(t, c))
+	f.Set("guidance_present", "1")
+	f.Set("capo", "2")
+	f.Set("alternate_capo", "0")
+	f.Set("arrangement_note", "Practice without the capo.")
+	f.Set("listening_url", "https://youtu.be/ABCDEFGHIJK?t=999")
+	f.Set("listening_start", "0")
+	f.Set("listening_note", "Listen for the first bass note <here>.")
+	c.ActingAs(&u).Post("/admin/songs", f).AssertValid()
+	s := storedSong(t, c, f.Get("slug"))
+	path := fmt.Sprintf("/admin/songs/%d", s.ID)
+	c.NewBrowser().Get("/chord/" + f.Get("slug")).AssertNotFound()
+	c.ActingAs(&u).Get(path + "/edit").AssertOK().
+		AssertSeeHTML(`name="alternate_capo" min="0" max="12" value="0"`).
+		AssertSeeHTML(`name="listening_start" type="number" min="0" max="86399" value="0"`)
+	c.ActingAs(&u).PostJSON("/admin/chord-preview", map[string]any{
+		"chordpro": f.Get("chordpro"), "musical_key": "C", "capo": 2, "alternate_capo": 0,
+		"listening_url": f.Get("listening_url"), "listening_start": 0, "listening_note": f.Get("listening_note"),
+	}).AssertOK().AssertSee("Bentuk D tanpa capo").AssertSeeHTML("bass note &lt;here&gt;")
+	f.Set("revision", "1")
+	f.Set("status", "published")
+	f.Set("listening_url", "https://example.invalid/not-a-video")
+	c.ActingAs(&u).Post(path, f).AssertInvalid("listening_url")
+	f.Set("listening_url", "https://youtu.be/ABCDEFGHIJK")
+	c.ActingAs(&u).Post(path, f).AssertValid()
+	c.NewBrowser().Get("/chord/" + f.Get("slug")).AssertOK().AssertSee("Bentuk D tanpa capo").
+		AssertSeeHTML(`href="https://www.youtube.com/watch?v=ABCDEFGHIJK&amp;t=0s"`)
+	f.Set("revision", "2")
+	for _, name := range []string{"alternate_capo", "arrangement_note", "listening_url", "listening_start", "listening_note"} {
+		f.Set(name, "")
+	}
+	c.ActingAs(&u).Post(path, f).AssertValid()
+	c.NewBrowser().Get("/chord/" + f.Get("slug")).AssertOK().AssertDontSee("Pilihan aransemen").AssertDontSee("Dengarkan bagian ini")
 }

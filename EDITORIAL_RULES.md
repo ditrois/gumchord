@@ -44,3 +44,10 @@ Use Dengarkan bagian ini for a checked time in the song's exact reference
 recording. A cue can start just before the event when the lead-in helps.
 Distinguish the playback start and the moment to listen for, and recheck both
 if the reference changes.
+
+In Studio, enter an alternate capo fret to calculate the corresponding chord
+shapes from the original chart. Use a checked YouTube recording URL, a start
+time in seconds, and a listening instruction for a listening cue. The song
+editor previews both before saving. An empty alternate fret and empty
+arrangement note remove the alternate arrangement. Clear all three listening
+inputs to remove a listening cue.

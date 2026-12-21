@@ -11,9 +11,9 @@ type chartLine struct {
 	RepeatCount int
 }
 
-func songChart(chordpro string) (lines, sections []chartLine, openingChords []string) {
+func songChart(chart []chords.Line) (lines, sections []chartLine, openingChords []string) {
 	occurrences := make(map[string]int)
-	for _, parsed := range chords.Parse(chordpro) {
+	for _, parsed := range chart {
 		line := chartLine{Line: parsed}
 		if parsed.Label != "" {
 			occurrences[parsed.Label]++

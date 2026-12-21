@@ -35,6 +35,8 @@ type Page struct {
 	Sections                                     []chartLine
 	OpeningChords                                []string
 	PlayingNoteSections                          []playingNoteSection
+	Arrangement                                  *models.SongArrangement
+	ListeningCue                                 *models.SongListeningCue
 	Total                                        int
 	ArtistCount                                  int
 	Heading, Intro, Previous, Next, SearchPath   string
@@ -196,7 +198,10 @@ func Show(r *web.Request) *web.Response {
 	p := base(r, title, description, "songs")
 	p.Song = song
 	p.CapoKey = chords.WithCapo(song.MusicalKey, song.Capo)
-	p.Lines, p.Sections, p.OpeningChords = songChart(song.Chordpro)
+	parsed := chords.Parse(song.Chordpro)
+	p.Lines, p.Sections, p.OpeningChords = songChart(parsed)
+	p.Arrangement = song.Arrangement(song.MusicalKey, song.Capo, parsed)
+	p.ListeningCue = song.ListeningCue()
 	p.PlayingNoteSections = splitPlayingNotes(song.PlayingNotes)
 	p.Songs, _, err = models.Songs(r, models.Filters{Artist: song.ArtistSlug})
 	if err != nil {

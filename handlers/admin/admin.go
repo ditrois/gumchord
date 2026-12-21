@@ -32,6 +32,7 @@ type Page struct {
 	Today                                                 string
 }
 type SongRow struct {
+	models.SongGuidance
 	ResearchNotes                                                                        string
 	ChordReferenceURL                                                                    string
 	CollaboratorIDs                                                                      []int64 `db:"-"`

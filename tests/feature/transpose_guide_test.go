@@ -64,6 +64,9 @@ func TestBaturArrangementOptionsMatchThePublishedBaseChart(t *testing.T) {
 	if err := actions.ImportSongs(c.Context(), []actions.SongInput{batur, other}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(c.Context(), "update songs set alternate_capo=4 where slug=?", slug); err != nil {
+		t.Fatal(err)
+	}
 	c.Get("/chord/" + slug).AssertOK().
 		AssertSeeHTML(`id="pilihan-aransemen"`).
 		AssertSee("Bentuk E tanpa capo").AssertSeeHTML("<code>E G#m A B F#m C#m</code>").
@@ -71,7 +74,7 @@ func TestBaturArrangementOptionsMatchThePublishedBaseChart(t *testing.T) {
 		AssertSee("Kedua pilihan berbunyi di E dengan stem standar.").
 		AssertSeeHTML(`rel="canonical" href="http://localhost:8510/chord/` + slug + `"`)
 	c.Get("/chord/another-e-chart").AssertOK().AssertDontSee("Pilihan aransemen")
-	if _, err := db.Exec(c.Context(), "update songs set capo=2 where slug=?", slug); err != nil {
+	if _, err := db.Exec(c.Context(), "update songs set capo=4 where slug=?", slug); err != nil {
 		t.Fatal(err)
 	}
 	c.Get("/chord/" + slug).AssertOK().AssertDontSee("Pilihan aransemen")

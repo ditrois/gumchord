@@ -138,4 +138,16 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   }`);
   assert.ok((await evaluate(`document.querySelector('${counter}').textContent`)).startsWith(`${minimum} / ${minimum} karakter`));
  }
+ await evaluate(`{
+  const fields = document.querySelector('#song-editor').elements;
+  fields.chordpro.value = '[C]Original [G/B]fixture';
+  fields.alternate_capo.value = '4';
+  fields.listening_url.value = 'https://youtu.be/ABCDEFGHIJK';
+  fields.listening_start.value = '169';
+  fields.listening_note.value = 'Original listening cue.';
+  fields.listening_note.dispatchEvent(new Event('input', {bubbles:true}));
+ }`);
+ await wait(`document.querySelector('#preview-content .song-arrangements')?.textContent.includes('capo 4') &&
+  document.querySelector('#preview-content a[href$="&t=169s"]')?.textContent.includes('2:49')`);
+
 });
