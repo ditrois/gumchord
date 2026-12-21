@@ -30,7 +30,9 @@ def validate(base):
         expected = {'User': 'gumchord', 'Group': 'gumchord', 'NeedDaemonReload': 'no',
                     'FragmentPath': '/etc/systemd/system/' + name, 'DropInPaths': '',
                     'ExecStartPre': '', 'ExecStartPost': ''}
-        if set(values) != set(PROPERTIES.split(',')) or any(values.get(k) != v for k, v in expected.items()):
+        required = set(PROPERTIES.split(',')) - {'ExecStartPre', 'ExecStartPost'}
+        if (set(values) - set(PROPERTIES.split(',')) or required - set(values) or
+                any(values.get(k, '') != v for k, v in expected.items())):
             raise RuntimeError('Unreviewed loaded writer unit')
         command = f'/usr/bin/python3 -I {HELPER} {action}'
         import re

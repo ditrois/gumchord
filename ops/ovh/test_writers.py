@@ -37,7 +37,6 @@ class WritersTest(unittest.TestCase):
     def properties(self, name, action):
         return {'User': 'gumchord', 'Group': 'gumchord', 'NeedDaemonReload': 'no',
                 'FragmentPath': '/etc/systemd/system/' + name, 'DropInPaths': '',
-                'ExecStartPre': '', 'ExecStartPost': '',
                 'ExecStart': '{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -I ' + str(self.helper) + ' ' + action + ' ; ignore_errors=no ; start_time=[n/a] ; }'}
 
     def validate(self, change=None):
@@ -65,6 +64,13 @@ class WritersTest(unittest.TestCase):
         (self.base / 'config/.env').write_text('APP_ENV=production\n')
         with self.assertRaises(RuntimeError):
             self.validate()
+
+    def test_missing_required_or_unexpected_properties_fail_closed(self):
+        for key in ['User', 'Group', 'NeedDaemonReload', 'FragmentPath', 'DropInPaths', 'ExecStart']:
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                self.validate(lambda name, values: values.pop(key))
+        with self.assertRaises(RuntimeError):
+            self.validate(lambda name, values: values.update(Unexpected='value'))
 
     def test_deployment_mutex_blocks_every_wrapper(self):
         with self.lock.open('rb') as locked:
