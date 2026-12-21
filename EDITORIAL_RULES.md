@@ -24,3 +24,7 @@ Published songs can receive corrections through the existing edit path. Add
 song-specific context and usable practice guidance. For credits and rights notes,
 state the verified facts and any limits of the available evidence. These are
 GumChord editorial standards.
+
+Use accurate chart keys, capo settings, and section labels. The reader builds
+Mulai bermain and Peta lagu from those values and the opening chord shapes.
+Keep arrangement-specific instructions in Catatan bermain.

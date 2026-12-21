@@ -52,3 +52,44 @@
 
 /* Adjacent chord changes can have less than a character of lyric between them. */
 .lyric-line:not(.instrumental) .lyric-segment:has(+ .lyric-segment > .chord:not(.chord-spacer)) > .chord:not(.chord-spacer){padding-inline-end:1ch}
+
+.song-start, .song-map {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.song-start h2, .song-map h2 {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+  letter-spacing: -.02em;
+}
+.song-start dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.song-start dt { color: var(--muted); font-size: .8125rem; }
+.song-start dd { margin: 0; font-weight: 650; }
+.song-start a { display: inline-block; margin-top: 8px; text-decoration: underline; }
+.song-map ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.song-map li { min-width: 0; }
+.song-map a {
+  display: block;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.song-map a:hover { background: var(--soft); }
+.chord-sheet .section-label[id] { scroll-margin-block-start: 4rem; }
+@media print {
+  .song-start, .song-map { display: none !important; }
+}

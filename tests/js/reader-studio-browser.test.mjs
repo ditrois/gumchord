@@ -59,6 +59,22 @@ test('reader controls stay usable while scrolling, and Studio navigation fits bo
   assert.equal(layout.overflow,false,`${width}px ${theme} overflow`);assert.ok(Math.abs(layout.top)<2,'toolbar must stick to viewport');assert.ok(layout.gear<=layout.reader,'settings must fit inside reader');
   await screenshot(`reader-${width}-${theme}`);
  }
+ for (const width of [390, 1440]) {
+  await send('Emulation.setDeviceMetricsOverride', {width, height:900, deviceScaleFactor:1, mobile:false});
+  await evaluate(`window.scrollTo({top:0,behavior:'instant'});document.querySelector('#autoscroll').click();`);
+  const label = width === 390 ? 'Reff (2)' : 'Reff';
+  const target = await evaluate(`(() => {
+   const link = [...document.querySelectorAll('#song-map a')].find(link => link.textContent === '${label}');
+   link.focus({preventScroll:true});
+   return link.hash;
+  })()`);
+  await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Enter', code:'Enter'});
+  await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Enter', code:'Enter'});
+  await wait(`location.hash === '${target}' && document.activeElement === document.querySelector('${target}') &&
+    document.querySelector('${target}').getBoundingClientRect().top >= document.querySelector('.reader-toolbar').getBoundingClientRect().bottom &&
+    document.querySelector('${target}').getBoundingClientRect().top < innerHeight`);
+  assert.equal(await evaluate(`document.querySelector('#autoscroll').getAttribute('aria-pressed')`), 'false');
+ }
  await evaluate(`document.querySelector('#autoscroll').click();document.querySelector('#reader-settings-open').focus();document.querySelector('#reader-settings-open').click()`);
  assert.equal(await evaluate(`document.querySelector('#autoscroll').getAttribute('aria-pressed')`),'false');
  assert.equal(await evaluate(`document.querySelector('#reader-settings').open`),true);

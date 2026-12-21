@@ -1,0 +1,21 @@
+{{if or .Song.MusicalKey .Song.Capo .OpeningChords .Song.PlayingNotes}}
+<section class="song-start" aria-labelledby="song-start-title">
+  <h2 id="song-start-title">Mulai bermain</h2>
+  {{if or .Song.MusicalKey .Song.Capo .OpeningChords}}
+  <dl>
+    {{if .Song.MusicalKey}}<div><dt>Kunci bagan awal</dt><dd>{{.Song.MusicalKey}}</dd></div>{{end}}
+    {{if .Song.Capo}}<div><dt>Capo</dt><dd>Fret {{.Song.Capo}}</dd></div>{{end}}
+    {{if .OpeningChords}}<div><dt>Akor pembuka</dt><dd>{{range $i, $chord := .OpeningChords}}{{if $i}} · {{end}}{{$chord}}{{end}}</dd></div>{{end}}
+  </dl>
+  {{end}}
+  {{if .Song.PlayingNotes}}<a href="#catatan-bermain">Buka panduan latihan</a>{{end}}
+</section>
+{{end}}
+{{if .Sections}}
+<nav class="song-map" id="song-map" aria-labelledby="song-map-title">
+  <h2 id="song-map-title">Peta lagu</h2>
+  <ol>
+    {{range .Sections}}<li><a href="#{{.SectionID}}">{{.Label}}{{if gt .RepeatCount 1}} ({{.RepeatCount}}){{end}}</a></li>{{end}}
+  </ol>
+</nav>
+{{end}}
