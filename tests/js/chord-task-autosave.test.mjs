@@ -158,3 +158,30 @@ test('saved progress never overwrites text already present in the form', t => {
   assert.equal(form.raw.value, '[G]current form text');
   assert.equal(form.restore.hidden, false, 'manual recovery is offered when it would replace existing form text');
 });
+
+test('continuous typing is one undo step and new edits discard the redo path', async t => {
+  const local = storage();
+  const {doc} = browser(t, local);
+  const form = new TaskForm();
+  doc.querySelectorAll = () => [form];
+  initializeChordTaskAutosave(doc);
+  const type = () => {
+    const event = new Event('input');
+    Object.defineProperty(event, 'inputType', {value: 'insertText'});
+    form.dispatchEvent(event);
+  };
+  form.raw.value = 'a';
+  type();
+  form.raw.value = 'ab';
+  type();
+  await new Promise(resolve => setTimeout(resolve, 450));
+  assert.equal(readChordTaskDraft(local, chordTaskDraftKey({userId: 12, songId: 34, taskId: 56, revision: 7}))?.history.snapshots.length, 2);
+  form.undo.dispatchEvent(new Event('click'));
+  assert.equal(form.raw.value, '');
+  form.redo.dispatchEvent(new Event('click'));
+  assert.equal(form.raw.value, 'ab');
+  form.undo.dispatchEvent(new Event('click'));
+  form.raw.value = 'new branch';
+  type();
+  assert.equal(form.redo.disabled, true);
+});
