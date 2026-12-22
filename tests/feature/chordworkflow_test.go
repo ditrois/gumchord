@@ -334,6 +334,39 @@ func TestChordContributorLoginGrantsNoAdminAndRejectsBlankRawInput(t *testing.T)
 	c.AssertDatabaseCount("raw_chords", 0)
 }
 
+func TestChordTaskAcceptsReferenceOrRawMaterialAndKeepsSongsPrivate(t *testing.T) {
+	c, _, ids := rawQueueFixture(t, 3)
+	contributor := c.Create(factories.User, func(u *models.User) { u.CanSubmitChords = true })
+	ref := "https://chordtela.com/original-test-song.html"
+	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().
+		AssertSee("URL referensi chord (opsional)").AssertSee("Chord dan lirik mentah (opsional)")
+
+	c.ActingAs(&contributor).Post(fmt.Sprintf("/tugas-buat-chord/%d", ids[0]), url.Values{"revision": {"1"}, "reference_url": {ref}}).AssertValid().AssertRedirect("/tugas-buat-chord")
+	c.AssertDatabaseHas("songs", db.Values{"id": ids[0], "chord_reference_url": ref, "revision": 2, "status": "draft", "chordpro": ""})
+	c.AssertDatabaseCount("raw_chords", 0)
+	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().AssertDontSee("Original queue 00").AssertSee("Original queue 01")
+
+	body := "[C]Original practice words"
+	c.ActingAs(&contributor).Post(fmt.Sprintf("/tugas-buat-chord/%d", ids[1]), url.Values{"revision": {"1"}, "reference_url": {ref}, "raw_chords": {body}}).AssertValid()
+	c.AssertDatabaseHas("songs", db.Values{"id": ids[1], "chord_reference_url": ref, "revision": 2, "status": "draft", "chordpro": ""})
+	c.AssertDatabaseHas("raw_chords", db.Values{"song_id": ids[1], "body": body, "source_url": ref, "origin": "manual", "submitted_by": contributor.ID})
+	c.ActingAs(&contributor).Post(fmt.Sprintf("/tugas-buat-chord/%d", ids[2]), url.Values{"revision": {"1"}}).AssertInvalid("raw_chords")
+	c.AssertDatabaseCount("raw_chords", 1)
+}
+
+func TestChordTaskSoftDismissCanBeRestoredWithoutDeletingSongHistory(t *testing.T) {
+	c, _, ids := rawQueueFixture(t, 2)
+	contributor := c.Create(factories.User, func(u *models.User) { u.CanSubmitChords = true })
+	c.ActingAs(&contributor).Post(fmt.Sprintf("/tugas-buat-chord/%d/dismiss", ids[0]), url.Values{"revision": {"1"}}).AssertValid().AssertRedirect("/tugas-buat-chord")
+	c.AssertDatabaseHas("chord_task_dismissals", db.Values{"song_id": ids[0], "dismissed_by": contributor.ID, "restored_at": 0})
+	c.AssertDatabaseHas("songs", db.Values{"id": ids[0], "title": "Original queue 00", "in_backlog": true, "status": "draft"})
+	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().AssertDontSee("Original queue 00").AssertSee("Original queue 01")
+	c.ActingAs(&contributor).Get("/tugas-buat-chord?show=deleted").AssertOK().AssertSee("Original queue 00").AssertSee("Kembalikan ke antrean")
+	c.ActingAs(&contributor).Post(fmt.Sprintf("/tugas-buat-chord/%d/restore", ids[0]), url.Values{}).AssertValid().AssertRedirect("/tugas-buat-chord?show=deleted")
+	c.AssertDatabaseHas("chord_task_dismissals", db.Values{"song_id": ids[0], "dismissed_by": contributor.ID, "restored_by": contributor.ID})
+	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().AssertSee("Original queue 00")
+}
+
 func TestPremaSubmissionStaysInItsExactFiveSongBatch(t *testing.T) {
 	c, u, ids := rawQueueFixture(t, 6)
 	issues := []map[string]any{}
