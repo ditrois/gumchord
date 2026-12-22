@@ -26,6 +26,7 @@ var All = []db.Migration{
 	{Name: "2026_12_18_000000_create_song_search", Run: createSongSearch},
 	{Name: "2026_12_18_010000_create_song_search_words", Run: createSongSearchWords},
 	{Name: "2026_12_18_020000_create_spotify_chart_total_snapshots", Run: createSpotifyChartTotalSnapshots},
+	{Name: "2026_12_22_050000_create_chord_task_dismissals", Run: createChordTaskDismissals},
 }
 
 func createCatalogue(ctx context.Context) error {

@@ -30,7 +30,9 @@ func Admin(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Post("/admin/logout", sessions.Destroy)
 	route.Middleware(auth.Authenticate{}).Group(func(r *routing.Router) {
 		r.Get("/tugas-buat-chord", chordtasks.Index)
-		r.Post("/tugas-buat-chord/{song}", chordtasks.Store).Limits(web.Limits{Body: 2 << 20, Fields: 4}).Middleware(framework.ThrottlePerMinute(15).WithBucket("raw-chords"))
+		r.Post("/tugas-buat-chord/{song}", chordtasks.Store).Limits(web.Limits{Body: 2 << 20, Fields: 6}).Middleware(framework.ThrottlePerMinute(15).WithBucket("raw-chords"))
+		r.Post("/tugas-buat-chord/{song}/dismiss", chordtasks.Dismiss).Limits(web.Limits{Body: 4096, Fields: 3}).Middleware(framework.ThrottlePerMinute(15).WithBucket("raw-chords"))
+		r.Post("/tugas-buat-chord/{song}/restore", chordtasks.Restore).Limits(web.Limits{Body: 2048, Fields: 2}).Middleware(framework.ThrottlePerMinute(15).WithBucket("raw-chords"))
 	})
 	route.Prefix("/admin").Middleware(auth.Authenticate{}, middleware.AdminOnly{}).Group(func(r *routing.Router) {
 		r.Get("/", admin.Index).Name("dashboard")
