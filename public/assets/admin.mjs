@@ -1,9 +1,11 @@
 import {slugify,formSnapshot} from './editor.mjs?v=20261207';
+import {initializeChordTaskAutosave} from './chord-task-autosave.mjs?v=20261224-autosave';
 const $=selector=>document.querySelector(selector);
 const source=$('[data-slug-source]'),target=$('[data-slug-target]');
 if(source&&target){let manual=target.value!=='';target.addEventListener('input',()=>{manual=true;});source.addEventListener('input',()=>{if(!manual)target.value=slugify(source.value);});}
 const password=$('#password');$('#show-password')?.addEventListener('click',event=>{const show=password.type==='password';password.type=show?'text':'password';event.currentTarget.textContent=show?'Sembunyikan':'Tampilkan';event.currentTarget.setAttribute('aria-pressed',String(show));});
-const dirtyForm=$('[data-dirty-form]');if(dirtyForm){const baseline=formSnapshot(dirtyForm);let submitted=false;dirtyForm.addEventListener('submit',()=>{submitted=true;});window.addEventListener('beforeunload',event=>{if(!submitted&&formSnapshot(dirtyForm)!==baseline){event.preventDefault();event.returnValue='';}});}
+const dirtyForm=$('[data-dirty-form]:not([data-chord-task-autosave])');if(dirtyForm){const baseline=formSnapshot(dirtyForm);let submitted=false;dirtyForm.addEventListener('submit',()=>{submitted=true;});window.addEventListener('beforeunload',event=>{if(!submitted&&formSnapshot(dirtyForm)!==baseline){event.preventDefault();event.returnValue='';}});}
+initializeChordTaskAutosave();
 const editorialNumber = new Intl.NumberFormat('id-ID');
 for (const counter of document.querySelectorAll('[data-editorial-field]')) {
   const field = counter.closest('form').elements.namedItem(counter.dataset.editorialField);
