@@ -88,7 +88,7 @@ test('expired progress from old task revisions is cleaned up on page load', () =
   assert.equal(local.has(key), false);
 });
 
-test('form recovers the same device draft after navigation without clearing an untouched draft', async t => {
+test('form restores a saved draft automatically without clearing it on navigation', async t => {
   const local = storage();
   const key = chordTaskDraftKey({userId: 12, songId: 34, taskId: 56, revision: 7});
   writeChordTaskDraft(local, key, {referenceUrl: 'https://example.test/song', rawChords: '[C]saved fixture'});
@@ -98,11 +98,23 @@ test('form recovers the same device draft after navigation without clearing an u
   initializeChordTaskAutosave(doc);
   win.dispatchEvent(new Event('pagehide'));
   assert.equal(readChordTaskDraft(local, key)?.rawChords, '[C]saved fixture', 'closing an untouched page must not replace an existing saved draft');
-  assert.equal(form.restore.hidden, false);
-  form.restore.dispatchEvent(new Event('click'));
+  assert.equal(form.restore.hidden, true, 'an empty task form should restore without another click');
   assert.equal(form.raw.value, '[C]saved fixture');
   form.raw.value = '[G]updated fixture';
   form.dispatchEvent(new Event('input'));
   await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(readChordTaskDraft(local, key)?.rawChords, '[G]updated fixture');
+});
+
+test('saved progress never overwrites text already present in the form', t => {
+  const local = storage();
+  const key = chordTaskDraftKey({userId: 12, songId: 34, taskId: 56, revision: 7});
+  writeChordTaskDraft(local, key, {referenceUrl: '', rawChords: '[C]saved fixture'});
+  const {doc} = browser(t, local);
+  const form = new TaskForm();
+  form.raw.value = '[G]current form text';
+  doc.querySelectorAll = () => [form];
+  initializeChordTaskAutosave(doc);
+  assert.equal(form.raw.value, '[G]current form text');
+  assert.equal(form.restore.hidden, false, 'manual recovery is offered when it would replace existing form text');
 });

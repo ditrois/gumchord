@@ -89,8 +89,15 @@ function initializeForm(form) {
   };
   const existing = readChordTaskDraft(storage, key);
   if (existing) {
-    status.textContent = 'Ada progres tersimpan di perangkat ini. Pulihkan untuk melanjutkan; belum ada yang dikirim ke server.';
-    restore.hidden = false;
+    if (!reference.value && !raw.value) {
+      reference.value = existing.referenceUrl;
+      raw.value = existing.rawChords;
+      status.textContent = 'Progres lokal dipulihkan otomatis dari perangkat ini. Belum dikirim ke server.';
+      restore.hidden = true;
+    } else {
+      status.textContent = 'Ada progres tersimpan di perangkat ini. Pulihkan jika ingin mengganti isian yang tampil; belum ada yang dikirim ke server.';
+      restore.hidden = false;
+    }
     clear.hidden = false;
   } else {
     status.textContent = 'Progres disimpan otomatis di perangkat ini dan baru dikirim setelah tombol simpan ditekan.';
