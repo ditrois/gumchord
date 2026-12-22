@@ -49,7 +49,7 @@ func TestManualChordPageIsPrivateLimitedAndSubmissionsDoNotPublish(t *testing.T)
 	if _, err := db.Exec(c.Context(), "update songs set chordpro='[C]Original fixture' where id=?", ids[2]); err != nil {
 		t.Fatal(err)
 	}
-	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().AssertSee("Original queue 00").AssertSeeHTML(`data-chord-task-autosave`).AssertSeeHTML(`data-autosave-user="`+fmt.Sprint(contributor.ID)+`"`).AssertSeeHTML(`data-autosave-song="`+fmt.Sprint(ids[0])+`"`).AssertSeeHTML(`data-autosave-revision="1"`).AssertSee("Pulihkan draf lokal").AssertDontSee("Original queue 01").AssertDontSee("Original queue 02").AssertHeaderContains("Cache-Control", "no-store").AssertHeader("X-Robots-Tag", "noindex, nofollow")
+	c.ActingAs(&contributor).Get("/tugas-buat-chord").AssertOK().AssertSee("Original queue 00").AssertSeeHTML(`data-chord-task-autosave`).AssertSeeHTML(`data-autosave-user="`+fmt.Sprint(contributor.ID)+`"`).AssertSeeHTML(`data-autosave-song="`+fmt.Sprint(ids[0])+`"`).AssertSeeHTML(`data-autosave-revision="1"`).AssertSee("Urungkan").AssertSee("Ulangi").AssertSee("Pulihkan draf lokal").AssertDontSee("Original queue 01").AssertDontSee("Original queue 02").AssertHeaderContains("Cache-Control", "no-store").AssertHeader("X-Robots-Tag", "noindex, nofollow")
 	c.ActingAs(&contributor).Get("/admin/songs").AssertForbidden()
 	body := "  C    G\nOriginal practice words\n<script>alert('fixture')</script>\n"
 	f := url.Values{"revision": {"1"}, "raw_chords": {body}}

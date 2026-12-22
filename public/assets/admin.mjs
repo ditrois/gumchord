@@ -1,5 +1,5 @@
 import {slugify,formSnapshot} from './editor.mjs?v=20261207';
-import {initializeChordTaskAutosave} from './chord-task-autosave.mjs?v=20261224-autosave';
+import {initializeChordTaskAutosave} from './chord-task-autosave.mjs?v=20261224-autosave-history';
 const $=selector=>document.querySelector(selector);
 const source=$('[data-slug-source]'),target=$('[data-slug-target]');
 if(source&&target){let manual=target.value!=='';target.addEventListener('input',()=>{manual=true;});source.addEventListener('input',()=>{if(!manual)target.value=slugify(source.value);});}
