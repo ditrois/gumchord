@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"app/services"
 	"app/support/charts"
 	"context"
 	"go.laravel.com/date"
@@ -8,6 +9,13 @@ import (
 )
 
 func ReplaceChart(ctx context.Context, entries []charts.Entry) error {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	if err := charts.Validate(entries); err != nil {
 		return err
 	}

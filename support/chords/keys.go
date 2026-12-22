@@ -28,3 +28,18 @@ func WithCapo(key string, fret int) string {
 	}
 	return names[(pitch+fret+12)%12] + minor
 }
+
+func TransposeShape(shape string, offset int) string {
+	parts := strings.SplitN(shape, "/", 2)
+	for i, part := range parts {
+		if len(part) == 0 || part[0] < 'A' || part[0] > 'G' {
+			continue
+		}
+		end := 1
+		if len(part) > 1 && (part[1] == '#' || part[1] == 'b') {
+			end++
+		}
+		parts[i] = WithCapo(part[:end], (offset+12)%12) + part[end:]
+	}
+	return strings.Join(parts, "/")
+}

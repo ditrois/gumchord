@@ -24,6 +24,29 @@ func TestCatalogueAndChordReader(t *testing.T) {
 		c.Get(path).AssertOK()
 	}
 }
+func TestSongStartAndMapUseExistingChartData(t *testing.T) {
+	c := tests.New(t)
+	labelled := song("song-map")
+	labelled.Chordpro = "Opening without a chord\n{comment: Intro & <tag>}\n[C][G][Am][F][Dm]\n{start_of_chorus}\n[C]Original refrain\n{start_of_chorus}\n[F]Original reprise"
+	unlabelled := song("no-song-map")
+	unlabelled.Chordpro = "[C]An unlabelled original line"
+	if err := actions.ImportSongs(c.Context(), []actions.SongInput{labelled, unlabelled}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(c.Context(), "update songs set capo=4 where slug=?", labelled.Slug); err != nil {
+		t.Fatal(err)
+	}
+	c.Get("/chord/song-map").AssertOK().AssertSee("Mulai bermain").
+		AssertSeeHTML("<dt>Kunci bagan awal</dt><dd>C</dd>").
+		AssertSeeHTML("<dt>Capo</dt><dd>Fret 4</dd>").
+		AssertSeeHTML("<dt>Akor pembuka</dt><dd>C · G · Am · F</dd>").
+		AssertSeeHTML(`href="#bagian-lagu-1">Intro &amp; &lt;tag&gt;</a>`).
+		AssertSeeHTML(`href="#bagian-lagu-2">Reff</a>`).
+		AssertSeeHTML(`href="#bagian-lagu-3">Reff (2)</a>`).
+		AssertSeeHTML(`id="bagian-lagu-3" tabindex="-1">Reff</h2>`)
+	c.Get("/chord/no-song-map").AssertOK().AssertSee("Mulai bermain").AssertDontSee("Peta lagu")
+}
+
 func TestSearchBySongAndArtist(t *testing.T) {
 	c := tests.New(t)
 	c.Seed("demo")

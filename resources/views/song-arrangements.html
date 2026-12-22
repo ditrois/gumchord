@@ -1,0 +1,19 @@
+{{if .}}
+<section class="song-arrangements" aria-labelledby="pilihan-aransemen">
+  <h2 id="pilihan-aransemen">Pilihan aransemen</h2>
+  <div class="arrangement-options">
+    <div>
+      <h3>Bentuk {{.OriginalKey}} {{if .OriginalCapo}}dengan capo {{.OriginalCapo}}{{else}}tanpa capo{{end}}</h3>
+      {{if .OriginalChords}}<p><code>{{.OriginalChords}}</code></p>{{end}}
+      <p>Gunakan bentuk akor pada bagan awal.</p>
+    </div>
+    <div>
+      <h3>Bentuk {{.AlternateKey}} {{if .AlternateCapo}}dengan capo {{.AlternateCapo}}{{else}}tanpa capo{{end}}</h3>
+      {{if .AlternateChords}}<p><code>{{.AlternateChords}}</code></p>{{end}}
+      <p>Atur transpose ke {{printf "%+d" .Offset}} semiton dari bagan awal. {{if .AlternateCapo}}Pasang capo penuh di fret {{.AlternateCapo}}.{{else}}Lepas capo.{{end}}</p>
+      {{if .Note}}<p>{{.Note}}</p>{{end}}
+    </div>
+  </div>
+  <p>Kedua pilihan berbunyi di {{.SoundingKey}} dengan stem standar.</p>
+</section>
+{{end}}

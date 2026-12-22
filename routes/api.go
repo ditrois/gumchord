@@ -2,14 +2,14 @@ package routes
 
 import (
 	"app/handlers/catalogue"
+	"app/middleware"
 	"go.laravel.com/config"
-	framework "go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
 
-func API(route *routing.Router, cfg *config.Config) {
-	route.Middleware(framework.ThrottlePerMinute(120).WithBucket("public-catalogue-api")).Group(func(r *routing.Router) {
+func API(route *routing.Router, _ *config.Config) {
+	route.Middleware(&middleware.CatalogueAPI{}).Group(func(r *routing.Router) {
 		r.Get("/songs", catalogue.APISongs)
 		r.Get("/songs/{song}", catalogue.APISong)
 		r.Get("/artists", catalogue.APIArtists)

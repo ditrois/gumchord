@@ -2,6 +2,7 @@ package actions
 
 import (
 	"app/models"
+	"app/services"
 	"context"
 	"fmt"
 	"go.laravel.com/auth"
@@ -104,6 +105,13 @@ func insertPublicationSlot(ctx context.Context, day string, song publicationSong
 }
 
 func RetryPublication(ctx context.Context, slotID int64, revision int) error {
+	guarded, release, lockErr := services.From(ctx).Writers.Acquire(ctx)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer release()
+	ctx = guarded
+
 	if err := auth.Authorize(ctx, models.ManageCatalogue()); err != nil {
 		return err
 	}

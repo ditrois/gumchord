@@ -1,6 +1,9 @@
 package chordpreviews
 
 import (
+	"app/actions"
+	"app/handlers/admin"
+	"app/models"
 	"app/support/chords"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -9,8 +12,11 @@ import (
 )
 
 type Preview struct {
-	Title    string `json:"title"`
-	Chordpro string `json:"chordpro"`
+	Title      string `json:"title"`
+	Chordpro   string `json:"chordpro"`
+	MusicalKey string `json:"musical_key"`
+	Capo       int    `json:"capo"`
+	models.SongGuidance
 }
 
 func (f *Preview) Rules() validation.Rules {
@@ -25,8 +31,14 @@ func Store(r *web.Request) *web.Response {
 	if strings.TrimSpace(f.Chordpro) != "" {
 		lines = chords.Parse(f.Chordpro)
 	}
+	guidance, err := actions.PrepareSongGuidance(f.SongGuidance, f.MusicalKey, f.Capo)
+	if err != nil {
+		return admin.SaveError(err)
+	}
 	return web.View("admin.preview", struct {
-		Title string
-		Lines []chords.Line
-	}{f.Title, lines})
+		Title        string
+		Lines        []chords.Line
+		Arrangement  *models.SongArrangement
+		ListeningCue *models.SongListeningCue
+	}{f.Title, lines, guidance.Arrangement(f.MusicalKey, f.Capo, lines), guidance.ListeningCue()})
 }

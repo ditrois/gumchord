@@ -50,6 +50,7 @@ type Song struct {
 	ReleaseYear  int            `json:"release_year"`
 	BPM          int            `json:"bpm"`
 	Capo         int            `json:"capo"`
+	SongGuidance
 }
 
 type SongCard struct {
@@ -174,6 +175,7 @@ func SongBySlug(ctx context.Context, slug string) (Song, error) {
 		ReleaseYear                                                              int
 		BPM                                                                      int
 		Capo                                                                     int
+		SongGuidance
 	}
 	s, err := db.SelectOne[row](ctx, "select s.*,"+ArtistNames+" as artist_name,a.slug as artist_slug from songs s join artists a on a.id=s.artist_id where s.slug=? and s.status='published'", slug)
 	if err != nil {
@@ -183,7 +185,7 @@ func SongBySlug(ctx context.Context, slug string) (Song, error) {
 	if err != nil {
 		return Song{}, err
 	}
-	return Song{Artists: credits[s.ID], Language: s.Language, ID: s.ID, ArtistID: s.ArtistID, Title: s.Title, Slug: s.Slug, MusicalKey: s.MusicalKey, Genre: s.Genre, Difficulty: s.Difficulty, Chordpro: s.Chordpro, RightsNote: s.RightsNote, Status: s.Status, Featured: s.Featured, ArtistName: s.ArtistName, ArtistSlug: s.ArtistSlug, Summary: s.Summary, Background: s.Background, PlayingNotes: s.PlayingNotes, Credits: s.Credits, SourceURL: s.SourceURL, DemoURL: s.DemoURL, Reviewer: s.Reviewer, ReviewedOn: s.ReviewedOn, ReleaseYear: s.ReleaseYear, BPM: s.BPM, Capo: s.Capo}, err
+	return Song{Artists: credits[s.ID], Language: s.Language, ID: s.ID, ArtistID: s.ArtistID, Title: s.Title, Slug: s.Slug, MusicalKey: s.MusicalKey, Genre: s.Genre, Difficulty: s.Difficulty, Chordpro: s.Chordpro, RightsNote: s.RightsNote, Status: s.Status, Featured: s.Featured, ArtistName: s.ArtistName, ArtistSlug: s.ArtistSlug, Summary: s.Summary, Background: s.Background, PlayingNotes: s.PlayingNotes, Credits: s.Credits, SourceURL: s.SourceURL, DemoURL: s.DemoURL, Reviewer: s.Reviewer, ReviewedOn: s.ReviewedOn, ReleaseYear: s.ReleaseYear, BPM: s.BPM, Capo: s.Capo, SongGuidance: s.SongGuidance}, err
 }
 
 func Artists(ctx context.Context) ([]Artist, error) {

@@ -4,11 +4,16 @@ import {readFile} from 'node:fs/promises';
 import {transposeChord,transposeText} from '../../public/assets/chords.mjs';
 
 test('the guide examples agree with the real transpose engine and capo arithmetic',async()=>{
+ const singing=await readFile(new URL('../../resources/views/singing-key-guide.html',import.meta.url),'utf8');
+ const example=singing.match(/<code>([^<]+)<\/code> diturunkan (\d+) semiton menjadi <samp>([^<]+)<\/samp>/);
+ assert.ok(example,'keep the singing guide example testable against the engine');
+ assert.equal(transposeText(example[1],-Number(example[2])),example[3]);
  const guide=await readFile(new URL('../../resources/views/transpose-guide.html',import.meta.url),'utf8');
  const examples=[...guide.matchAll(/<code>([^<]+)<\/code> dinaikkan (\d+) semiton menjadi <samp>([^<]+)<\/samp>/g)];
  assert.equal(examples.length,2,'keep both worked examples testable against the engine');
  for(const [,input,steps,output] of examples)assert.equal(transposeText(input,Number(steps)),output);
  assert.equal(transposeText('E G#m A B F#m C#m',-4),'C Em F G Dm Am');
+ assert.equal(transposeText('C Em F G Dm Am',4),'E G#m A B F#m C#m');
  assert.equal(transposeText('F Gm C Bb Am',-5),'C Dm G F Em');
  assert.equal(transposeChord('C',4),'E');
  assert.equal(transposeChord('C',5),'F');

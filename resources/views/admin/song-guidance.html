@@ -1,0 +1,26 @@
+<details class="editorial-fields"{{if or (old "guidance_present") .Song.AlternateCapo .Song.ListeningURL}} open{{end}}>
+  <summary>Pilihan aransemen &amp; Dengarkan bagian ini</summary>
+  <input type="hidden" name="guidance_present" value="1">
+  <div>
+    <label for="alternate-capo">Capo pilihan aransemen</label>
+    <input id="alternate-capo" type="number" name="alternate_capo" min="0" max="12" value="{{if old "guidance_present"}}{{old "alternate_capo"}}{{else}}{{with .Song.AlternateCapo}}{{.}}{{end}}{{end}}">
+    <p class="hint">0 untuk alternatif tanpa capo. Kosongkan untuk menghapus pilihan aransemen. Aplikasi menghitung bentuk akor dengan mempertahankan nada bunyi awal.</p>
+  </div>
+  <div>
+    <label for="arrangement-note">Catatan pilihan aransemen (opsional)</label>
+    <textarea id="arrangement-note" name="arrangement_note" rows="2" maxlength="320">{{old "arrangement_note" .Song.ArrangementNote}}</textarea>
+  </div>
+  <div>
+    <label for="listening-url">URL rekaman rujukan</label>
+    <input id="listening-url" name="listening_url" type="url" maxlength="2048" value="{{old "listening_url" .Song.ListeningURL}}">
+    <p class="hint">Gunakan URL YouTube rekaman yang diperiksa. Kosongkan ketiga isian rekaman untuk menghapus petunjuk mendengarkan.</p>
+  </div>
+  <div>
+    <label for="listening-start">Waktu mulai (detik)</label>
+    <input id="listening-start" name="listening_start" type="number" min="0" max="86399" value="{{if old "guidance_present"}}{{old "listening_start"}}{{else}}{{with .Song.ListeningStart}}{{.}}{{end}}{{end}}">
+  </div>
+  <div>
+    <label for="listening-note">Petunjuk mendengarkan</label>
+    <textarea id="listening-note" name="listening_note" rows="2" maxlength="320">{{old "listening_note" .Song.ListeningNote}}</textarea>
+  </div>
+</details>
